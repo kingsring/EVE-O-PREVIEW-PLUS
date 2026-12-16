@@ -35,7 +35,7 @@ namespace EveOPreview.Presenters
     public class MainFormPresenter : Presenter<IMainFormView>, IMainFormPresenter
     {
         #region Private constants
-        private const string DOCUMENTATION_URL = @"https://github.com/EveOPlus/eve-o-preview";
+        private const string DOCUMENTATION_URL = @"https://github.com/kingsring/EVE-O-PREVIEW-PLUS";
         #endregion
 
         #region Private fields

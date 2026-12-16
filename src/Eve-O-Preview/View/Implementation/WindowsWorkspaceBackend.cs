@@ -53,7 +53,7 @@ public sealed partial class WindowsWorkspaceBackend : IWorkspaceBackend, IWorksp
     public event Action Changed;
     public bool IsBusy { get; private set; }
     public string Version { get; set; } = "";
-    public string DocumentationUrl { get; set; } = "https://github.com/EveOPlus/eve-o-preview";
+    public string DocumentationUrl { get; set; } = "https://github.com/kingsring/EVE-O-PREVIEW-PLUS";
     public const string DiscordUrl = "https://discord.gg/HzQHBtTEcB";
     public Size MinimumThumbnailSize { get; set; } = new(192, 108);
     public Size MaximumThumbnailSize { get; set; } = new(960, 540);

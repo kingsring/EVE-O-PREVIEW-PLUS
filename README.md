@@ -4,7 +4,7 @@ Keep an eye on your EVE characters and switch between them with a click or a hot
 
 **Every feature is free.** Available on Windows today.
 
-[Download EVE-O Preview Plus](https://github.com/EveOPlus/eve-o-preview/releases/latest) · [Join Discord](https://discord.gg/HzQHBtTEcB) · [Report a bug](https://github.com/EveOPlus/eve-o-preview/issues)
+[Download EVE-O Preview Plus](https://github.com/kingsring/EVE-O-PREVIEW-PLUS/releases/latest) · [Join Discord](https://discord.gg/HzQHBtTEcB) · [Report a bug](https://github.com/kingsring/EVE-O-PREVIEW-PLUS/issues)
 
 *This guide follows the current source; an older release may have the previous interface. Check your release notes when updating.*
 
@@ -12,7 +12,7 @@ Keep an eye on your EVE characters and switch between them with a click or a hot
 
 ## Start here
 
-1. Download the application ZIP from [Releases](https://github.com/EveOPlus/eve-o-preview/releases/latest), rather than the source-code archive. Extract the **whole archive** into a folder of your choice. Keep its companion files together.
+1. Download the application ZIP from [Releases](https://github.com/kingsring/EVE-O-PREVIEW-PLUS/releases/latest), rather than the source-code archive. Extract the **whole archive** into a folder of your choice. Keep its companion files together.
 2. Install the **.NET 10 Runtime for Windows x64** from [Microsoft](https://dotnet.microsoft.com/en-us/download/dotnet/10.0) if it is not already installed. The current application uses .NET 10. The developer SDK and Windows Desktop Runtime are not required.
 3. Set each EVE client's display mode to **Fixed Window** or **Window Mode**. Exclusive fullscreen is not supported by the previews.
 4. Run `EVE-O Preview Plus.exe` and log in your characters. Either application can start first. If the settings window does not appear, double-click EVE-O's icon in the Windows system tray, including the hidden-icons area.
@@ -30,7 +30,7 @@ Trust the EVE-O Preview Plus root certificate to establish trust in its signing 
 Press **Windows+R**, type `powershell`, and press Enter. Paste the following command and accept the administrator prompt:
 
 ```powershell
-Start-Process powershell -Verb RunAs -ArgumentList '-NoProfile -ExecutionPolicy Bypass -Command', '$ErrorActionPreference = ''Stop''; $certPath = Join-Path $env:TEMP ''EveoPreviewRootCA.crt''; try { Invoke-WebRequest -UseBasicParsing -Uri ''https://github.com/EveOPlus/eve-o-preview/releases/download/10.0.0.4/EveoPreviewRootCA.crt'' -OutFile $certPath; Import-Certificate -FilePath $certPath -CertStoreLocation ''Cert:\LocalMachine\Root'' } finally { Remove-Item -LiteralPath $certPath -ErrorAction SilentlyContinue }'
+Start-Process powershell -Verb RunAs -ArgumentList '-NoProfile -ExecutionPolicy Bypass -Command', '$ErrorActionPreference = ''Stop''; $certPath = Join-Path $env:TEMP ''EveoPreviewRootCA.crt''; try { Invoke-WebRequest -UseBasicParsing -Uri ''https://github.com/kingsring/EVE-O-PREVIEW-PLUS/releases/latest/download/EveoPreviewRootCA.crt'' -OutFile $certPath; Import-Certificate -FilePath $certPath -CertStoreLocation ''Cert:\LocalMachine\Root'' } finally { Remove-Item -LiteralPath $certPath -ErrorAction SilentlyContinue }'
 ```
 
 This downloads the project's public root certificate and adds it to the computer's **Trusted Root Certification Authorities** store, to trust the EVE-O Preview Plus certificate authority. The temporary download is removed afterward. See Microsoft's [Import-Certificate documentation](https://learn.microsoft.com/en-us/powershell/module/pki/import-certificate) for details about the certificate store.
@@ -301,7 +301,7 @@ Select **Save character settings** to apply, or **Discard character edits** to u
 | The application asks for a runtime | Install the **Windows x64 .NET 10 Desktop Runtime**, not only the base .NET or ASP.NET runtime |
 | Settings disappeared after moving or updating | Check both the portable and Local AppData storage locations above |
 
-For help, [pop into Discord and say hi](https://discord.gg/HzQHBtTEcB). To [report a bug](https://github.com/EveOPlus/eve-o-preview/issues), include the version from **Help & about**, steps to reproduce, theme, number of clients and relevant display settings. The included **Launch EVE-O Preview Plus with Verbose Logging.cmd** can collect more detail. Review logs before sharing them because they can contain character names and local paths.
+For help, [pop into Discord and say hi](https://discord.gg/HzQHBtTEcB). To [report a bug](https://github.com/kingsring/EVE-O-PREVIEW-PLUS/issues), include the version from **Help & about**, steps to reproduce, theme, number of clients and relevant display settings. The included **Launch EVE-O Preview Plus with Verbose Logging.cmd** can collect more detail. Review logs before sharing them because they can contain character names and local paths.
 
 ESI character login is not available yet. Log-based combat statistics, simulation and thumbnail configuration are available in Augments.
 
