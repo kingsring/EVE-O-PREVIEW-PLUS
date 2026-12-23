@@ -25,6 +25,7 @@ public sealed class WorkspaceWindow : Window, IMainFormView, IAsyncSettingsView,
 {
     private readonly IClassicDesktopStyleApplicationLifetime _lifetime;
     private readonly TrayIcon _tray;
+    private readonly Intel.IntelController _intel;
     private readonly WorkspaceView _workspace;
     private readonly ApplicationPreferences _preferences;
     private readonly WindowsSessionLifetime _windowsSession;
@@ -55,6 +56,14 @@ public sealed class WorkspaceWindow : Window, IMainFormView, IAsyncSettingsView,
         _windowsSession = new WindowsSessionLifetime(EndWindowsSession, logger);
         var menu = new NativeMenu();
         AddMenu(menu, "Open EVE-O Preview Plus", RestoreWorkspace);
+        if (thumbnails is Services.ThumbnailManager manager)
+        {
+            _intel = new(manager, Path.GetDirectoryName(preferences.FilePath));
+            AddMenu(menu, "星系情报预警 · 设置", _intel.Settings);
+            AddMenu(menu, "星系安全分析 · 历史", _intel.History);
+            AddMenu(menu, "星系雷达 · Radar", () => _intel.Radar());
+            AddMenu(menu, "切换悬浮雷达 / 完整雷达", _intel.ToggleFloating);
+        }
         AddMenu(menu, "Hide / show previews", () => ToggleHideAllActiveClients?.Invoke());
         AddMenu(menu, "Minimize all clients", () => MinimizeAllClients?.Invoke());
         menu.Items.Add(new NativeMenuItemSeparator());
@@ -214,6 +223,7 @@ public sealed class WorkspaceWindow : Window, IMainFormView, IAsyncSettingsView,
     {
         if (_disposed) return;
         _disposed = true;
+        _intel?.Dispose();
         _tray?.Dispose();
         _windowsSession?.Dispose();
         _preferences.Changed -= ApplyNativeTheme;

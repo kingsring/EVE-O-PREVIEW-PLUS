@@ -97,7 +97,7 @@ public static class CompleteLogReader
     private static bool AnchorMatches(FileStream stream, LogCursor cursor) => cursor.Offset == 0
         || cursor.Anchor == ReadAnchor(stream, cursor.Offset);
 
-    private static string ReadAnchor(FileStream stream, long offset)
+    internal static string ReadAnchor(FileStream stream, long offset)
     {
         int count = (int)Math.Min(64, offset);
         stream.Position = offset - count;

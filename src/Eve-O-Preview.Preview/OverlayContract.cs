@@ -1,5 +1,8 @@
 namespace EveOPreview.Preview;
 
+public sealed record IntelLamp(int Level, int Jumps, int Trend, int Size, int OffsetX, int OffsetY,
+    bool Glow, bool ShowJumps, bool ShowTrend, bool Pulse);
+
 /// <summary>Native pixels in the preview's client area, independent of settings-window DPI.</summary>
 public readonly record struct PreviewSize(int Width, int Height);
 public readonly record struct PreviewRect(int X, int Y, int Width, int Height);
@@ -126,6 +129,7 @@ public sealed record OverlayScene
     public OverlayBorder? ActiveBorder { get; init; }
     /// <summary>Persistent activity border drawn above the image and below active selection.</summary>
     public OverlayBorder? ProgressBorder { get; init; }
+    public IntelLamp? Lamp { get; init; }
 }
 
 /// <summary>A finite visual signal; receiving it never changes source-window focus or saved geometry.</summary>

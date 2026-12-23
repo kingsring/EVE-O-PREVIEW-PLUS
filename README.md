@@ -1,5 +1,58 @@
 # EVE-O Preview Plus
 
+**Windows x64 多开窗口预览、星系雷达与频道预警**
+
+[下载最新发行版](https://github.com/kingsring/EVE-O-PREVIEW-PLUS/releases/latest) · [星系情报详细指南](src/docs/ai/intel-monitor.md) · [English guide](#english-guide) · [反馈问题](https://github.com/kingsring/EVE-O-PREVIEW-PLUS/issues)
+
+把多个 EVE 客户端排成实时预览，点击缩略图或用快捷键切换角色。开启情报监控后，程序从本机聊天日志读取频道报告，按普通星门跳数计算距离。预览框右下角的预警灯独立显示威胁，不改变绿色刷怪、红色暂停的边框状态。
+
+## 第一次使用
+
+1. 在 Releases 的 **Assets** 中下载 `EVE-O-Preview-Plus-Windows-x64-Clean.zip`。完整解压到可写文件夹，运行 `EVE-O Preview Plus.exe`。压缩包自带 .NET 和公共星图，玩家无需编译源码。
+2. 在 EVE 中加入你使用的预警频道，开启聊天日志和游戏日志。在工具中开启战斗日志，确认日志目录正确。
+3. 右键系统托盘图标，选择 **星系情报预警 · 设置**。填写频道全名，勾选 **启用频道监控**，点击 **应用设置**。首次启动时频道留空，监控关闭。
+4. 在设置里检查最新日志和消息时间。出现“已接收新增消息”说明程序读到了新内容。再看最近识别结果，确认消息中的星系已被识别。
+5. 打开 **星系雷达**。可在设置底部模拟预警，检查灯光和语音。模拟最多持续 45 秒，关闭设置也可结束。模拟不会写入历史评分。
+
+## 边玩边看雷达
+
+| 想做什么 | 操作 |
+| --- | --- |
+| 跟随当前角色 | 默认跟随前台 EVE 角色。Ctrl 点击某个预览的预警灯可跟随该角色。手动定位后点击 **跟随角色** 恢复自动定位。 |
+| 看附近或整个星域 | 在雷达切换 **按跳数**、**整个星座** 或 **整个星域**。按跳数可选 3 到 12 跳。扩大地图范围不会扩大语音报警范围。 |
+| 减少遮挡 | 选择尺寸和位置，点击 **悬浮模式**。星图置顶、点击穿透，鼠标移入加深背景，移出恢复透明。从托盘可切回完整雷达。 |
+| 看报告原文 | 悬停有实时敌情的节点，查看星系、距离、时间、报告正文及可识别的人数和移动路径。移开自动收起。移动方向来自连续报告推测。 |
+| 调整语音 | 只想听刷怪角色的警报时开启 **仅绿框角色播报**。其他角色也要播报时取消勾选。 |
+
+**灰灯**表示已监听且附近暂时没有有效报告。**紫色感叹号**提示检查频道或角色位置。近距离预警由黄、橙到红逐级增强，数字表示实际跳数。连续靠近或多人舰队可能提升警报级别。
+
+## 查看当前时段的历史风险
+
+在雷达点击 **安全分析**，查看角色所在星域的星系排名、逐小时分布和近期趋势。可选择最近 7、30、90、365 天或全部历史，也可查询跨午夜的时间段。
+
+雷达自动采用过去 90 天中与本机当前小时相同的时段。例如晚上 9 点只比较每天 21:00 至 22:00 的记录。历史报敌率低于 10% 为绿色，10% 至不足 20% 为橙色，达到 20% 为红色。样本不足时不着色。**实时敌情优先**，历史颜色本身不触发语音。
+
+每 15 分钟计一段，同一星系重复报敌只记一次。分母只包含当前星域有报敌或清场消息的完整时段。安全分还考虑本地舰队和一跳邻居报告。频道覆盖、漏报和延迟会影响结果，不能据此推算实际遇敌概率。
+
+## 常见问题与隐私
+
+- **一直显示等待定位**　确认战斗日志已开启、目录正确，并检查当前角色是否产生了新的位置记录。程序不会用上一次运行的星系替代未知位置。
+- **频道有聊天但没有报警**　检查频道全名、最新消息时间、星系识别结果和角色距离。普通聊天、清场及过期报告不会持续触发警报。
+- **怎样分享或反馈问题**　请分享原始发行包或 Releases 链接。运行后的目录会生成设置、角色资料、缓存和本地数据库。提交问题前请遮挡角色名、频道名、路径及聊天内容。
+
+## 从源码构建
+
+在 Windows x64 安装 .NET 10 SDK，在仓库根目录运行以下命令。构建命令只生成应用，公共星图可从干净发行包复制 `StaticData` 文件夹到输出目录。
+
+```powershell
+dotnet publish src/Eve-O-Preview/Eve-O-Preview.csproj -c Release -r win-x64 --self-contained true -o ./publish
+dotnet test src/tests/Eve-O-Preview.Tests/Eve-O-Preview.Tests.csproj -c Debug --filter "FullyQualifiedName~IntelMonitor"
+```
+
+## English guide
+
+For intel alerts, enable combat and chat logging, enter your channel name in the tray's intel settings and enable monitoring. Hover over a live alert on the floating radar to read the report. Historical colors reflect local channel reports for the current hour and do not guarantee safety.
+
 Keep an eye on your EVE characters and switch between them with a click or a hotkey. Arrange live previews, build character cycling groups, and tune frame rates and audio for your fleet.
 
 **Every feature is free.** Available on Windows today.
@@ -13,7 +66,7 @@ Keep an eye on your EVE characters and switch between them with a click or a hot
 ## Start here
 
 1. Download the application ZIP from [Releases](https://github.com/kingsring/EVE-O-PREVIEW-PLUS/releases/latest), rather than the source-code archive. Extract the **whole archive** into a folder of your choice. Keep its companion files together.
-2. Install the **.NET 10 Runtime for Windows x64** from [Microsoft](https://dotnet.microsoft.com/en-us/download/dotnet/10.0) if it is not already installed. The current application uses .NET 10. The developer SDK and Windows Desktop Runtime are not required.
+2. The Windows x64 Clean ZIP includes .NET 10 and public star map data. Extract it into a writable folder.
 3. Set each EVE client's display mode to **Fixed Window** or **Window Mode**. Exclusive fullscreen is not supported by the previews.
 4. Run `EVE-O Preview Plus.exe` and log in your characters. Either application can start first. If the settings window does not appear, double-click EVE-O's icon in the Windows system tray, including the hidden-icons area.
 5. Click a character's preview to switch to that client. Right-click a preview and choose **Move**, **Resize all**, or **Resize > Resize individual** to arrange it.
@@ -298,7 +351,7 @@ Select **Save character settings** to apply, or **Discard character edits** to u
 | A character is missing from cycling | Check group membership, order and the temporary skip marker |
 | A title looks different from the editor | Apply the changes, check Actual size versus Fit width, and check for a per-character active border override |
 | A setting did not save | Look for Apply, validation feedback or Retry; confirm the active profile |
-| The application asks for a runtime | Install the **Windows x64 .NET 10 Desktop Runtime**, not only the base .NET or ASP.NET runtime |
+| The application asks for a runtime | Extract the complete self-contained Windows x64 Clean ZIP into a fresh folder |
 | Settings disappeared after moving or updating | Check both the portable and Local AppData storage locations above |
 
 For help, [pop into Discord and say hi](https://discord.gg/HzQHBtTEcB). To [report a bug](https://github.com/kingsring/EVE-O-PREVIEW-PLUS/issues), include the version from **Help & about**, steps to reproduce, theme, number of clients and relevant display settings. The included **Launch EVE-O Preview Plus with Verbose Logging.cmd** can collect more detail. Review logs before sharing them because they can contain character names and local paths.

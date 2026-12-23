@@ -13,6 +13,9 @@ public sealed class CharacterSystemCache
 
     public string GetSystem(string character) => _systems.TryGetValue(character, out var system) ? system.Name : null;
 
+    internal string ObservedSince(string character, DateTimeOffset start) =>
+        _systems.TryGetValue(character, out var system) && system.ObservedAt >= start ? system.Name : "";
+
     public void Observe(string character, string system, DateTimeOffset observedAt)
     {
         if (string.IsNullOrWhiteSpace(character) || string.IsNullOrWhiteSpace(system)) return;

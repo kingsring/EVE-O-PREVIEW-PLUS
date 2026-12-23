@@ -16,6 +16,28 @@ namespace EveOPreview.Tests.Checks;
 
 public sealed class CombatLogTests
 {
+    [Fact]
+    public void EntrySummaryTracksReplayLateArrivalResetAndRetention()
+    {
+        using var store = new CombatLogStore(":memory:", Now);
+        CombatLogSnapshot Read() => store.Snapshot(Now.AddSeconds(10), 10, "", "", new Dictionary<string, long?>());
+        void Add(long offset, int seconds) => store.Commit(new("path", new("src", 0, offset, "utf-8", ""), new("Pilot")),
+            [new(offset, new ParsedLogEntry(Now.AddSeconds(seconds), "Pilot", "combat", "unknown"))]);
+        Add(1, 5);
+        Assert.Equal(1, Read().UnrecognizedCombatEntries);
+        Add(1, 5);
+        Add(2, 2);
+        Assert.Equal(2, Read().UnrecognizedCombatEntries);
+        Assert.Equal(Now.AddSeconds(5), Read().Characters.Single().LastLogAt);
+        store.Reset(Now.AddSeconds(6), character: "Pilot");
+        Assert.Equal(0, Read().UnrecognizedCombatEntries);
+        Add(3, 7);
+        Assert.Equal(1, Read().UnrecognizedCombatEntries);
+        store.Prune(Now.AddDays(3), 1);
+        Assert.Equal(0, Read().UnrecognizedCombatEntries);
+        Assert.Null(Read().Characters.Single().LastLogAt);
+    }
+
     private static readonly DateTimeOffset Now = new(2026, 9, 13, 12, 0, 0, TimeSpan.Zero);
     private static EveLogCatalog Catalog() => new()
     {
@@ -216,6 +238,28 @@ public sealed class CombatLogTests
             Assert.Equal(Now.AddMilliseconds(1300), npcAgain.LastPlayerDamageAt);
         }
         finally { service.Dispose(); await service.Completion; }
+    }
+
+    [Fact]
+    public async Task GameClockAheadOfSystemClockIsAcceptedAtReceiptTime()
+    {
+        using var folder = new TempFolder(); using var logger = new LoggerConfiguration().CreateLogger();
+        string games = Path.Combine(folder.Path, "Gamelogs"); Directory.CreateDirectory(games);
+        string path = Path.Combine(games, "live.txt"); File.WriteAllText(path, Header());
+        var preferences = new ApplicationPreferences(Path.Combine(folder.Path, "prefs.json"), logger);
+        preferences.SetCombatLogs(new() { Enabled = true, Directory = folder.Path });
+        var service = new CombatLogService(preferences, null, logger, Path.Combine(folder.Path, "logs.db"), Catalog(), () => Now);
+        try
+        {
+            await WaitFor(service, x => x.Status.Contains("Watching") && x.Characters.Any(c => c.Name == "Pilot One"));
+            File.AppendAllText(path, Hit().Replace("12:00:00", "12:00:03"));
+            await WaitFor(service, x => x.Characters.Any(c => c.Name == "Pilot One" && c.LastIncomingNpcDamageAt == Now));
+            var character = service.ReadLogs().Characters.Single(c => c.Name == "Pilot One");
+            Assert.Equal(Now, character.LastIncomingNpcDamageAt);
+            Assert.True(character.Categories.Sum(x => x.Dps.Incoming) > 0);
+            Assert.Equal(Now, Assert.Single(service.ReadLogs().RecentEntries, x => x.Direction.HasValue).Timestamp);
+        }
+        finally { service.Dispose(); await service.Completion.WaitAsync(TimeSpan.FromSeconds(5), TestContext.Current.CancellationToken); }
     }
 
     [Fact]

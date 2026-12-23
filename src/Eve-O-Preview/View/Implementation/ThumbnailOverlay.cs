@@ -51,6 +51,10 @@ public class ThumbnailOverlay : Window, IDisposable
     public Point PointToClient(Point point) => _native.PointToClient(point);
     public OverlayRendererKind RendererKind => _rendererKind;
     internal OverlayScene Scene => _scene;
+    internal void SetIntelLamp(IntelLamp lamp)
+    {
+        if (_scene.Lamp != lamp) SetScene(_scene with { Lamp = lamp });
+    }
     public OverlayCapabilities GraphicsCapabilities => _renderer?.Capabilities ?? (OverlayCapabilities.Title | OverlayCapabilities.CycleMarker);
     // Visual.Opacity does not affect the independent DirectComposition tree.
     public new double Opacity

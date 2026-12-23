@@ -47,6 +47,7 @@ public sealed partial class CombatLogService : IWorkspaceCombatLogs, IDisposable
         (Interlocked.Read(ref _fileReadCount), Interlocked.Read(ref _notificationCount), Interlocked.Read(ref _reconciliationCount));
     private long _lastPublish, _lastPrune;
     private const string AccessWarning = "A log cannot be read. It will retry on its next change; use Retry after checking access.";
+    private const int MaximumLogClockSkewSeconds = 60;
     private string? _warning;
     private readonly Task _worker;
     public Task Completion => _worker;
@@ -321,6 +322,8 @@ public sealed partial class CombatLogService : IWorkspaceCombatLogs, IDisposable
             foreach (var line in batch.Lines) header = EveLogParser.ReadHeader(header, line.Text);
             var players = new HashSet<string>(_characters?.KnownCharacters.Keys ?? [], StringComparer.OrdinalIgnoreCase);
             var entries = new List<PositionedLogEntry>();
+            var observedNow = _now();
+            var maximumFuture = observedNow.AddSeconds(MaximumLogClockSkewSeconds);
             bool chat = Path.GetDirectoryName(path)!.Equals(Path.Combine(_directory, "Chatlogs"), StringComparison.OrdinalIgnoreCase);
             foreach (var line in batch.Lines)
             {
@@ -330,8 +333,12 @@ public sealed partial class CombatLogService : IWorkspaceCombatLogs, IDisposable
                 if (_settings.Language == LogLanguage.Automatic && header.Language == LogLanguage.Automatic
                     && entry is { EventKind: not LogEventKind.Unknown, Language: not LogLanguage.Automatic })
                     header = header with { Language = entry.Language };
-                // Never allow a bad clock or corrupted future entry to pin live DPS/location.
-                if (entry is not null && entry.Timestamp <= _now().AddSeconds(2)) entries.Add(new(line.Offset, entry));
+                // EVE's game clock can run a few seconds ahead of Windows. Normalize
+                // that small skew to receipt time, while still rejecting corrupted
+                // far-future entries so they cannot pin live DPS or location.
+                if (entry is null || entry.Timestamp > maximumFuture) continue;
+                if (entry.Timestamp > observedNow) entry = entry with { Timestamp = observedNow };
+                entries.Add(new(line.Offset, entry));
             }
             store.Commit(new(path, batch.Cursor, header), entries);
             _simulationStore?.Commit(new(path, batch.Cursor, header), entries);
@@ -345,7 +352,7 @@ public sealed partial class CombatLogService : IWorkspaceCombatLogs, IDisposable
                 // EVE timestamps have one-second precision and writes can be delayed.
                 // Recent newly committed hits trigger a full receipt-time indicator;
                 // startup history still cannot replay an old fight as a live alert.
-                foreach (var entry in entries.Where(x => x.Entry.Timestamp >= _now().AddSeconds(-30)))
+                foreach (var entry in entries.Where(x => x.Entry.Timestamp >= observedNow.AddSeconds(-30)))
                     if (previous is null || previous.Cursor.Generation != batch.Cursor.Generation || entry.Offset >= previous.Cursor.Offset)
                     {
                         if (entry.Entry.Direction.HasValue) AcceptCombatEntry(entry.Entry, simulated: false);

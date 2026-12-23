@@ -20,6 +20,8 @@ internal sealed class CompatibilityOverlayRenderer : Canvas, IOverlayRenderer
     private readonly Image _title = new() { IsHitTestVisible = false, Stretch = Stretch.Fill };
     private readonly Image _stats = new() { IsHitTestVisible = false, Stretch = Stretch.Fill };
     private readonly Border _progress = new() { IsHitTestVisible = false, IsVisible = false };
+    private readonly Image _lamp = new() { IsHitTestVisible = false, Stretch = Stretch.Fill };
+    private PreviewRect _lampBounds;
     private OverlayScene _scene = new();
     private PreviewSize _size;
     private bool _disposed, _initialized;
@@ -31,7 +33,7 @@ internal sealed class CompatibilityOverlayRenderer : Canvas, IOverlayRenderer
     {
         IsHitTestVisible = false;
         ClipToBounds = true;
-        Children.Add(_tint); Children.Add(_title); Children.Add(_stats); Children.Add(_progress);
+        Children.Add(_tint); Children.Add(_title); Children.Add(_stats);
         AttachedToVisualTree += (_, _) =>
         {
             _topLevel = TopLevel.GetTopLevel(this);
@@ -49,6 +51,7 @@ internal sealed class CompatibilityOverlayRenderer : Canvas, IOverlayRenderer
     {
         if (_size == size) return;
         _size = size;
+        Replace(_lamp, ref _lampBounds, LampAsset.Draw(_scene.Lamp, size));
         UpdateAssets(true, true);
         UpdateScale();
     }
@@ -60,6 +63,12 @@ internal sealed class CompatibilityOverlayRenderer : Canvas, IOverlayRenderer
             || _scene.Title != scene.Title || _scene.Subtitle != scene.Subtitle || _scene.TitlePosition != scene.TitlePosition
             || _scene.SubtitlePlacement != scene.SubtitlePlacement || _scene.SubtitleFontSize != scene.SubtitleFontSize
             || _scene.ShowTitle != scene.ShowTitle || _scene.CycleSkipped != scene.CycleSkipped;
+        if (_scene.Lamp != scene.Lamp)
+        {
+            if (_scene.Lamp == null) Children.Add(_lamp);
+            Replace(_lamp, ref _lampBounds, LampAsset.Draw(scene.Lamp, _size));
+            if (scene.Lamp == null) Children.Remove(_lamp);
+        }
         _scene = scene;
         _initialized = true;
         UpdateAssets(titleChanged, statsChanged);
@@ -76,6 +85,7 @@ internal sealed class CompatibilityOverlayRenderer : Canvas, IOverlayRenderer
     private void UpdateScale()
     {
         _scale = _topLevel?.RenderScaling ?? 1;
+        Position(_lamp, _lampBounds);
         Width = Math.Max(0, _size.Width) / _scale;
         Height = Math.Max(0, _size.Height) / _scale;
         // Compatibility selection uses an inset DWM image with its frame on the
@@ -94,9 +104,11 @@ internal sealed class CompatibilityOverlayRenderer : Canvas, IOverlayRenderer
     {
         if (_scene.ProgressBorder is not { } border)
         {
+            if (_progress.IsVisible) Children.Remove(_progress);
             _progress.IsVisible = false;
             return;
         }
+        if (!_progress.IsVisible) Children.Insert(3, _progress);
         _progress.IsVisible = true;
         _progress.Width = _size.Width / _scale;
         _progress.Height = _size.Height / _scale;
@@ -145,6 +157,6 @@ internal sealed class CompatibilityOverlayRenderer : Canvas, IOverlayRenderer
         if (_disposed) return;
         _disposed = true;
         if (_topLevel != null) _topLevel.ScalingChanged -= ScalingChanged;
-        foreach (var image in new[] { _title, _stats }) { (image.Source as Bitmap)?.Dispose(); image.Source = null; }
+        foreach (var image in new[] { _title, _stats, _lamp }) { (image.Source as Bitmap)?.Dispose(); image.Source = null; }
     }
 }

@@ -266,7 +266,7 @@ public sealed partial class StaticDataDatabase : IDisposable
             }
         }
     }
-    private static IEnumerable<JsonDocument> ReadDataset(SqliteConnection db, string dataset)
+    internal static IEnumerable<JsonDocument> ReadDataset(SqliteConnection db, string dataset)
     {
         using var command = db.CreateCommand(); command.CommandText = "SELECT data FROM blocks WHERE dataset=$dataset ORDER BY id";
         command.Parameters.AddWithValue("$dataset", dataset); using var reader = command.ExecuteReader();

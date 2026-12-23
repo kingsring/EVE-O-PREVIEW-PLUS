@@ -36,6 +36,7 @@ internal static class Program
             else if (args[1].StartsWith("settings-", StringComparison.Ordinal)) SettingsIntegrationTests.RunScenario(args[1][9..]);
             else if (args[1].StartsWith("session-", StringComparison.Ordinal)) WindowsShutdownTests.Check(args[1][8..]);
             else if (args[1].StartsWith("live-", StringComparison.Ordinal)) LiveThumbnailTests.RunScenario(args[1][5..]);
+            else if (args[1] == "intel-monitor") IntelMonitorTests.Windows();
             else if (args[1] == "combat-overlay") CombatOverlayNativeTests.RunScenario();
             else if (args[1].StartsWith("native-overlay-", StringComparison.Ordinal)) NativeOverlayRenderingTests.RunScenario(args[1][15..]);
             else ThumbnailZOrderTests.RunScenario(args[1]);

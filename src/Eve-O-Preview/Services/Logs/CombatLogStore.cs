@@ -105,6 +105,7 @@ public sealed partial class CombatLogStore : IDisposable
                 ("$source", file.Cursor.Identity), ("$generation", file.Cursor.Generation)), CultureInfo.InvariantCulture);
             if (file.Header.Ambiguous)
             {
+                _summary = null;
                 // A second listener makes attribution unsafe, including already-read
                 // contributions. Per-source totals allow a complete retraction.
                 Execute("DELETE FROM entries WHERE source=$id; DELETE FROM totals WHERE source=$id; DELETE FROM locations WHERE source=$id;", ("$id", file.Cursor.Identity));
@@ -141,6 +142,8 @@ public sealed partial class CombatLogStore : IDisposable
                     ("$kind", (int)entry.Kind), ("$amount", entry.Amount), ("$json", JsonSerializer.Serialize(entry)));
                 if (inserted > 0)
                 {
+                    _summary?.Add(entry.Character, time, entry.Category == "combat" &&
+                        (entry.Direction is null || entry.Effect != CombatEffect.Damage) ? 1 : 0);
                     RecordActivity(file.Cursor.Identity, file.Cursor.Generation, entry);
                     RecordDps(file.Cursor.Identity, file.Cursor.Generation, entry, dpsChanges);
                 }
@@ -165,7 +168,36 @@ public sealed partial class CombatLogStore : IDisposable
             transaction.Commit();
             if (entries.Count > 0 || file.Header.Ambiguous) _activityCache = null;
         }
-        catch { transaction.Rollback(); throw; }
+        catch { _summary = null; transaction.Rollback(); throw; }
+    }
+
+    // Single worker. Cold load once, then maintain only successfully inserted rows.
+    private sealed class EntrySummary
+    {
+        public readonly Dictionary<string, long> Last = new(StringComparer.OrdinalIgnoreCase);
+        public long Unrecognized;
+
+        public void Add(string name, long timestamp, long unrecognized)
+        {
+            if (!Last.TryGetValue(name, out long previous) || timestamp > previous)
+                Last[name] = timestamp;
+            Unrecognized += unrecognized;
+        }
+    }
+
+    private EntrySummary? _summary;
+
+    private EntrySummary ReadSummary()
+    {
+        if (_summary is not null) return _summary;
+        var result = new EntrySummary();
+        using var command = Command("""
+            SELECT character, MAX(timestamp), SUM(category='combat' AND direction IS NULL)
+            FROM entries GROUP BY character
+            """);
+        using var reader = command.ExecuteReader();
+        while (reader.Read()) result.Add(reader.GetString(0), reader.GetInt64(1), reader.GetInt64(2));
+        return _summary = result;
     }
 
     public CombatLogSnapshot Snapshot(DateTimeOffset now, int windowSeconds, string status, string directory,
@@ -225,9 +257,9 @@ public sealed partial class CombatLogStore : IDisposable
                 value.DamageTypes |= types; value.Unresolved |= types == DamageTypes.None;
                 value.KindDamageTypes[kind] |= types; value.KindUnresolved[kind] |= types == DamageTypes.None;
             }
-        using (var command = Command("SELECT character,MAX(timestamp) FROM entries GROUP BY character"))
-        using (var reader = command.ExecuteReader())
-            while (reader.Read()) Get(reader.GetString(0)).Last = DateTimeOffset.FromUnixTimeMilliseconds(reader.GetInt64(1));
+        var summary = ReadSummary();
+        foreach (var pair in summary.Last)
+            Get(pair.Key).Last = DateTimeOffset.FromUnixTimeMilliseconds(pair.Value);
         using (var command = Command("""
             SELECT character,MAX(timestamp),MAX(CASE WHEN kind<>1 THEN timestamp END) FROM entries
             WHERE direction=0 AND amount>0 AND timestamp > $before AND timestamp <= $now GROUP BY character
@@ -258,7 +290,7 @@ public sealed partial class CombatLogStore : IDisposable
                 var entry = JsonSerializer.Deserialize<ParsedLogEntry>(reader.GetString(0))!;
                 recent.Add(entry.Kind == CombatantKind.Npc ? entry : entry with { Kind = CombatantKind.Player });
             }
-        long unrecognized = Convert.ToInt64(Scalar("SELECT COUNT(*) FROM entries WHERE category='combat' AND direction IS NULL"), CultureInfo.InvariantCulture);
+        long unrecognized = summary.Unrecognized;
         var activity = ReadActivity();
         return new(status, directory, Since, windowSeconds, values.Values.OrderBy(x => x.Name, StringComparer.OrdinalIgnoreCase)
             .Select(x => new CharacterCombatSnapshot(x.Name, identities.GetValueOrDefault(x.Name), x.System, x.SystemId,
@@ -275,8 +307,8 @@ public sealed partial class CombatLogStore : IDisposable
 
     public void Prune(DateTimeOffset now, int retentionDays)
     {
-        Execute("DELETE FROM entries WHERE timestamp < $before", ("$before", now.AddDays(-retentionDays).ToUnixTimeMilliseconds()));
-        Execute("DELETE FROM entries WHERE id IN (SELECT id FROM entries ORDER BY timestamp DESC,id DESC LIMIT -1 OFFSET $limit)", ("$limit", MaximumEntries));
+        if (Execute("DELETE FROM entries WHERE timestamp < $before", ("$before", now.AddDays(-retentionDays).ToUnixTimeMilliseconds())) > 0) _summary = null;
+        if (Execute("DELETE FROM entries WHERE id IN (SELECT id FROM entries ORDER BY timestamp DESC,id DESC LIMIT -1 OFFSET $limit)", ("$limit", MaximumEntries)) > 0) _summary = null;
     }
 
     /// <summary>Re-enrich only currently displayed damage after an SDE update.
@@ -301,6 +333,7 @@ public sealed partial class CombatLogStore : IDisposable
 
     public void Reset(DateTimeOffset now, CombatResetScope scope = CombatResetScope.All, string? character = null)
     {
+        _summary = null;
         if (character is not null) { ResetCharacter(now, scope, character); return; }
         if (!Enum.IsDefined(scope)) throw new ArgumentOutOfRangeException(nameof(scope));
         now = DateTimeOffset.FromUnixTimeSeconds(now.ToUnixTimeSeconds());

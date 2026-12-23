@@ -221,6 +221,12 @@ public abstract partial class ThumbnailView : Window, IThumbnailView, IDisposabl
             }
         };
         PointerPressed += PointerPressed_Handler;
+        PointerMoved += (_, e) =>
+        {
+            var p = e.GetPosition(this);
+            SetIntelHover(OnLamp(new Point((int)(p.X * RenderScaling), (int)(p.Y * RenderScaling))));
+        };
+        PointerExited += (_, _) => SetIntelHover(false);
         PointerReleased += MouseUp_Handler;
         PointerEntered += MouseEnter_Handler;
         PointerExited += MouseLeave_Handler;
@@ -634,7 +640,7 @@ public abstract partial class ThumbnailView : Window, IThumbnailView, IDisposabl
 
     private void RefreshOverlay(bool forceRefresh)
     {
-        bool showOverlay = !_cleanMode || _progressColor.HasValue;
+        bool showOverlay = !_cleanMode || _progressColor.HasValue || _overlay.Scene.Lamp != null;
         if (!showOverlay)
         {
             if (_isOverlayVisible) { _overlay.Hide(); _isOverlayVisible = false; }
@@ -693,6 +699,7 @@ public abstract partial class ThumbnailView : Window, IThumbnailView, IDisposabl
         _overlay.SetTitlePosition(scene.TitlePosition);
         _overlay.SetAlertBounds(scene.AlertBounds);
         _overlay.SetProgressBorder(scene.ProgressBorder);
+        _overlay.SetIntelLamp(scene.Lamp);
         _overlay.TopMost = _isTopMost;
         _overlay.Opacity = _opacity > .8 ? 1 : 1 - (1 - _opacity) / 2;
         RefreshCycleSkipIndicator();
@@ -891,6 +898,12 @@ public abstract partial class ThumbnailView : Window, IThumbnailView, IDisposabl
     protected virtual void MouseDownEventHandler(GlobalPointerEventArgs args, ShortcutKeys modifierKeys)
     {
         if (IsInteracting) return;
+        if (args.Button == PointerButtons.Left && modifierKeys == ShortcutKeys.Control &&
+            _openIntel != null && OnLamp(args.Location))
+        {
+            _openIntel();
+            return;
+        }
         bool selecting = args.Button == PointerButtons.Right && (modifierKeys & ShortcutKeys.Shift) != 0
             && NativeMenuTheme.CurrentTheme != "Legacy";
         // Native nonactivating clicks bypass Avalonia's normal light-dismiss

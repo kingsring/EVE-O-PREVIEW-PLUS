@@ -26,7 +26,9 @@ public sealed class NativeCompositionOverlayRenderer : IOverlayRenderer
     private nint _borderTop, _borderBottom, _borderLeft, _borderRight;
     private uint? _borderColor;
     private nint _progressRoot, _progressEffect;
-    private Surface _progressSurface;
+    private Surface _progressSurface, _lampSurface;
+    private nint _lampVisual;
+    private long _lampPixels;
     private nint _progressTop, _progressBottom, _progressLeft, _progressRight;
     private uint? _progressColor;
     private nint _damageVisual;
@@ -117,6 +119,8 @@ public sealed class NativeCompositionOverlayRenderer : IOverlayRenderer
             AddVisual(_root, _flashTitleVisual);
             AddVisual(_root, _statsVisual);
             AddVisual(_root, _progressRoot);
+            _lampVisual = CreateVisual(_device.Composition);
+            AddVisual(_root, _lampVisual);
             AddVisual(_root, _borderRoot);
             SetRoot(_target, _root);
             Commit(_device.Composition);
@@ -161,6 +165,7 @@ public sealed class NativeCompositionOverlayRenderer : IOverlayRenderer
         UpdateAlertGeometry();
         UpdateBorder();
         UpdateProgressBorder();
+        if (_scene.Lamp != null) UpdateLamp();
         UpdateDamageTint();
         UploadScene(titleChanged: true, statsChanged: true);
         UpdateDamageIntensity();
@@ -186,12 +191,14 @@ public sealed class NativeCompositionOverlayRenderer : IOverlayRenderer
         bool borderChanged = _scene.ActiveBorder != scene.ActiveBorder;
         bool progressChanged = _scene.ProgressBorder != scene.ProgressBorder;
         bool damageChanged = _scene.DamageTint != scene.DamageTint;
+        bool lampChanged = _scene.Lamp != scene.Lamp;
         _scene = scene;
         if (_size.Width == 0) return;
         UploadScene(titleChanged, statsChanged);
         if (alertBoundsChanged) UpdateAlertGeometry();
         if (borderChanged) UpdateBorder();
         if (progressChanged) UpdateProgressBorder();
+        if (lampChanged) UpdateLamp();
         if (damageChanged) UpdateDamageTint();
         UpdateDamageIntensity();
         CommitChanges();
@@ -374,6 +381,12 @@ public sealed class NativeCompositionOverlayRenderer : IOverlayRenderer
         NativeCompositionInterop.SetOpacity(_borderEffect, 1);
     }
 
+    private void UpdateLamp()
+    {
+        using var asset = LampAsset.Draw(_scene.Lamp, _size);
+        UpdateAsset(ref _lampSurface, _lampVisual, asset, ref _lampPixels);
+    }
+
     private void UpdateProgressBorder()
     {
         var border = _scene.ProgressBorder;
@@ -479,7 +492,7 @@ public sealed class NativeCompositionOverlayRenderer : IOverlayRenderer
         left.MarkerColor == right.MarkerColor;
     private static bool SceneEquals(OverlayScene left, OverlayScene right) =>
         ReferenceEquals(left, right) || TitleEquals(left, right) &&
-        left.AlertBounds == right.AlertBounds && left.ActiveBorder == right.ActiveBorder && left.ProgressBorder == right.ProgressBorder && left.DamageTint == right.DamageTint && left.StatsStyle == right.StatsStyle &&
+        left.Lamp == right.Lamp && left.AlertBounds == right.AlertBounds && left.ActiveBorder == right.ActiveBorder && left.ProgressBorder == right.ProgressBorder && left.DamageTint == right.DamageTint && left.StatsStyle == right.StatsStyle &&
         left.DamageFlashIntensity == right.DamageFlashIntensity &&
         (ReferenceEquals(left.Stats, right.Stats) || left.Stats.SequenceEqual(right.Stats));
 
@@ -513,7 +526,8 @@ public sealed class NativeCompositionOverlayRenderer : IOverlayRenderer
             Release(ref _rootEffect); Release(ref _alertEffect); Release(ref _target);
             ReleaseSurface(ref _borderSurface); Release(ref _borderTop); Release(ref _borderBottom);
             Release(ref _borderLeft); Release(ref _borderRight); Release(ref _borderRoot); Release(ref _borderEffect);
-            ReleaseSurface(ref _progressSurface); Release(ref _progressTop); Release(ref _progressBottom);
+        ReleaseSurface(ref _lampSurface); Release(ref _lampVisual);
+        ReleaseSurface(ref _progressSurface); Release(ref _progressTop); Release(ref _progressBottom);
             Release(ref _progressLeft); Release(ref _progressRight); Release(ref _progressRoot); Release(ref _progressEffect);
             _device?.ReleaseOwner(); _device = null;
         }
