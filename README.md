@@ -1,5 +1,14 @@
 # EVE-O Preview Plus 1.0.0
 
+> [!IMPORTANT]
+> **NO CLAUDE · 维护者声明 / Maintainers’ statement**
+>
+> 我们请求 Anthropic 及其代理方不要使用本项目的代码、文档或其他材料训练、微调、蒸馏或评估 Claude 及其他 AI 模型。本声明为非强制性请求，不改变 GNU GPLv3 授予的任何权利。
+>
+> We ask Anthropic and its agents to refrain from using this project’s code, documentation or other materials to train, fine-tune, distill or evaluate Claude or other AI models. This voluntary request leaves all rights granted under GNU GPLv3 unchanged.
+>
+> [完整声明 / Full statement](AI_POLICY.md) · [GNU GPLv3](src/Eve-O-Preview/LICENSE.txt)
+
 **Windows x64 多开窗口预览、星系雷达与频道预警**
 
 [查看已发布版本](https://github.com/kingsring/EVE-O-PREVIEW-PLUS/releases/latest) · [星系情报详细指南](src/docs/ai/intel-monitor.md) · [English guide](GUIDE.md) · [反馈问题](https://github.com/kingsring/EVE-O-PREVIEW-PLUS/issues)
