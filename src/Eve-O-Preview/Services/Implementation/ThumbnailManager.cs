@@ -56,7 +56,7 @@ namespace EveOPreview.Services
         private readonly Dictionary<IntPtr, IThumbnailView> _thumbnailViews;
         // Oldest activation first; the most recently active preview is raised last.
         private readonly List<IntPtr> _thumbnailActivationOrder = new List<IntPtr>();
-        private bool _refreshThumbnailZOrder;
+        private bool _checkThumbnailZOrder;
         private bool _wasAlwaysOnTop;
         private IntPtr _lastForegroundWindowHandle;
         private readonly IHotkeyService _hotkeys;
@@ -188,7 +188,7 @@ namespace EveOPreview.Services
             ApplyRegionLayout();
             _appliedThumbnailSize = _configuration.ThumbnailSize;
             UpdateThumbnailTitleFont();
-            _refreshThumbnailZOrder = true;
+            _checkThumbnailZOrder = true;
             RefreshThumbnails();
         }
 
@@ -242,6 +242,7 @@ namespace EveOPreview.Services
 
         private void ApplyActiveClientAppearance(IThumbnailView selected, IThumbnailView previousActiveClient)
         {
+            FocusChanged?.Invoke();
             // Submit the two selection frames before any layout/z-order maintenance.
             if (previousActiveClient != null && previousActiveClient != selected) previousActiveClient.ClearBorder();
             selected.SetHighlight(_configuration.EnableActiveClientHighlight, _configuration.ActiveClientHighlightThickness);
@@ -254,17 +255,27 @@ namespace EveOPreview.Services
             {
                 foreach (var view in _thumbnailViews.Values)
                 {
+                    bool changed=false;
                     if (!_isHoverEffectActive && IsManageableThumbnail(view))
-                        view.ThumbnailLocation = _configuration.GetThumbnailLocation(view.Title, selected.Title, view.ThumbnailLocation);
-                    if (_configuration.HideActiveClientThumbnail && view.Id == selected.Id && !IsPreviewCropped(view.Title)) view.Hide();
+                    {
+                        var old=view.ThumbnailLocation;
+                        var next=_configuration.GetThumbnailLocation(view.Title,selected.Title,old);
+                        if (next != old)
+                        {
+                            view.ThumbnailLocation = next;
+                            changed = true;
+                            _checkThumbnailZOrder = true;
+                        }
+                    }
+                    if (_configuration.HideActiveClientThumbnail && view.Id == selected.Id && !IsPreviewCropped(view.Title))
+                        view.Hide();
                     else if (_configuration.HideActiveClientThumbnail && view == previousActiveClient && !IsPreviewCropped(view.Title) &&
-                        !_configuration.IsThumbnailDisabled(view.Title)) view.Show();
-                    view.RefreshAppearance();
+                        !_configuration.IsThumbnailDisabled(view.Title)) { view.Show(); changed=true; }
+                    if(changed) view.RefreshAppearance();
                 }
             }
             finally { _ignoreViewEvents = wasIgnoring; }
 
-            this._refreshThumbnailZOrder = true;
             if (previousActiveClient != null && previousActiveClient.Id != selected.Id &&
                 _configuration.MinimizeInactiveClients && !_configuration.IsPriorityClient(previousActiveClient.Title))
                 _windowManager.MinimizeWindow(previousActiveClient.Id, false);
@@ -273,7 +284,14 @@ namespace EveOPreview.Services
 
         private void ForegroundWindowChanged(IntPtr handle)
         {
-            if (_stopped || !_thumbnailViews.ContainsKey(handle) || _foregroundRefreshPending) return;
+            if (_stopped) return;
+            if (!_thumbnailViews.ContainsKey(handle))
+            {
+                // Remember even a short Alt+Tab excursion between discovery ticks.
+                _lastForegroundWindowHandle = IntPtr.Zero;
+                return;
+            }
+            if (_foregroundRefreshPending) return;
             // WinEvent callbacks can reenter during native activation. Coalesce them
             // into the UI queue and read the latest foreground after native dispatch;
             // rejecting a mismatched event HWND here can lose the final transition.
@@ -619,10 +637,14 @@ namespace EveOPreview.Services
             bool isClientWindow = this.IsClientWindowActive(foregroundWindowHandle);
             bool isMainWindowActive = this.IsMainWindowActive(foregroundWindowHandle);
 
-            if ((foregroundWindowHandle != this._lastForegroundWindowHandle && (isClientWindow || isMainWindowActive))
-                || this._wasAlwaysOnTop != this._configuration.ShowThumbnailsAlwaysOnTop)
+            // A normal click/hotkey has already reconciled its own pair. Recheck the
+            // stack on return from outside the game or when polling discovers a switch.
+            bool returning = foregroundWindowHandle != _lastForegroundWindowHandle &&
+                (isClientWindow || isMainWindowActive) &&
+                (!_thumbnailViews.ContainsKey(_lastForegroundWindowHandle) || foregroundWindowHandle != _activeClient.Handle);
+            if (returning || this._wasAlwaysOnTop != this._configuration.ShowThumbnailsAlwaysOnTop)
             {
-                this._refreshThumbnailZOrder = true;
+                this._checkThumbnailZOrder = true;
             }
             this._lastForegroundWindowHandle = foregroundWindowHandle;
             this._wasAlwaysOnTop = this._configuration.ShowThumbnailsAlwaysOnTop;
@@ -652,7 +674,10 @@ namespace EveOPreview.Services
                 var previousHandle = _activeClient.Handle;
                 this.SwitchActiveClient(foregroundWindowHandle, foregroundWindowTitle);
                 if (previousHandle != foregroundWindowHandle)
+                {
+                    _checkThumbnailZOrder = true;
                     UpdateActivationAffinity(foregroundWindowHandle, IntPtr.Zero, previousHandle);
+                }
             }
 
             bool hideAllThumbnails = this._configuration.HideThumbnailsOnLostFocus && !(isClientWindow || isMainWindowActive);
@@ -752,7 +777,13 @@ namespace EveOPreview.Services
                     // Do not even move thumbnails with default caption
                     if (this.IsManageableThumbnail(view) || _configuration.GetThumbnailRegion(view.Title) != null)
                     {
-                        view.ThumbnailLocation = this._configuration.GetThumbnailLocation(view.Title, this._activeClient.Title, view.ThumbnailLocation);
+                        var current=view.ThumbnailLocation;
+                        var next=this._configuration.GetThumbnailLocation(view.Title,this._activeClient.Title,current);
+                        if (current != next)
+                        {
+                            view.ThumbnailLocation = next;
+                            _checkThumbnailZOrder = true;
+                        }
                     }
 
                     view.SetOpacity(cropped ? 1 : this._configuration.ThumbnailOpacity);
@@ -770,12 +801,15 @@ namespace EveOPreview.Services
                 {
                     _logger.Verbose("ThumbnailManager.RefreshThumbnails: Showing {Title}", view.Title);
                     view.Show();
-                    this._refreshThumbnailZOrder = true;
+                    this._checkThumbnailZOrder = true;
                     visibleCount++;
                 }
                 else
                 {
                     view.Refresh(forceRefresh);
+                    if (_configuration.ShowThumbnailsAlwaysOnTop && !_checkThumbnailZOrder &&
+                        view is ThumbnailView native && native.NeedsTopmostRepair)
+                        _checkThumbnailZOrder = true;
                     visibleCount++;
                 }
             }
@@ -789,12 +823,8 @@ namespace EveOPreview.Services
 
         private void RaiseActivatedThumbnail(IThumbnailView view)
         {
-            // Raise immediately after requesting source focus and submitting its frame;
-            // do not wait for layout updates or the periodic refresh.
-            this._thumbnailActivationOrder.Remove(view.Id);
-            this._thumbnailActivationOrder.Add(view.Id);
-            this._refreshThumbnailZOrder = true;
-
+            // Repair occlusion immediately after submitting focus and the active frame.
+            // Never promote an already visible pair just because it was clicked.
             if (!this._configuration.ShowThumbnailsAlwaysOnTop || !view.IsActive
                 || this._configuration.IsThumbnailDisabled(view.Title)
                 || this._configuration.HideActiveClientThumbnail && !IsPreviewCropped(view.Title))
@@ -802,8 +832,15 @@ namespace EveOPreview.Services
                 return;
             }
 
+            if (_thumbnailViews.Values.Any(v => v.IsContextMenuOpen))
+            {
+                _checkThumbnailZOrder = true;
+                return;
+            }
+            if (view is ThumbnailView native && !native.NeedsRaise()) return;
             if (!view.RestoreAndBringToFront())
             {
+                _checkThumbnailZOrder = true;
                 _logger.Warning("ThumbnailManager.RaiseActivatedThumbnail: Failed to raise {Title}. Win32Error={Error}",
                     view.Title, Marshal.GetLastWin32Error());
             }
@@ -811,7 +848,7 @@ namespace EveOPreview.Services
 
         private void RestoreThumbnailZOrder()
         {
-            if (!this._refreshThumbnailZOrder || !this._configuration.ShowThumbnailsAlwaysOnTop)
+            if (!this._checkThumbnailZOrder || !this._configuration.ShowThumbnailsAlwaysOnTop)
             {
                 return;
             }
@@ -820,17 +857,32 @@ namespace EveOPreview.Services
             // dirty flag so normal MRU order is restored after the menu closes.
             if (_thumbnailViews.Values.Any(view => view.IsContextMenuOpen)) return;
 
-            this._refreshThumbnailZOrder = false;
+            this._checkThumbnailZOrder = false;
+            // Oldest first. Only repair a broken pair or an inversion between overlapping
+            // previews. Check live HWND order after each repair, never replay the entire stack.
+            var newer = new HashSet<IntPtr>();
+            foreach (var entry in _thumbnailViews.Values)
+            {
+                if (entry is not ThumbnailView preview || !entry.IsActive) continue;
+                newer.Add(preview.Handle);
+                newer.Add(preview.OverlayHandle);
+            }
             foreach (IntPtr handle in this._thumbnailActivationOrder)
             {
                 if (this._thumbnailViews.TryGetValue(handle, out IThumbnailView view) && view.IsActive)
                 {
+                    if (view is ThumbnailView preview)
+                    {
+                        newer.Remove(preview.Handle);
+                        newer.Remove(preview.OverlayHandle);
+                        if (!preview.NeedsRaise(newer)) continue;
+                    }
                     _logger.Verbose("ThumbnailManager.RestoreThumbnailZOrder: Restoring and raising {Title}", view.Title);
                     if (!view.RestoreAndBringToFront())
                     {
                         _logger.Warning("ThumbnailManager.RestoreThumbnailZOrder: Failed to raise {Title}. Win32Error={Error}",
                             view.Title, Marshal.GetLastWin32Error());
-                        this._refreshThumbnailZOrder = true;
+                        this._checkThumbnailZOrder = true;
                     }
                 }
             }
@@ -986,7 +1038,6 @@ namespace EveOPreview.Services
             this._activeClient = (foregroundClientHandle, foregroundClientTitle);
             this._thumbnailActivationOrder.Remove(foregroundClientHandle);
             this._thumbnailActivationOrder.Add(foregroundClientHandle);
-            this._refreshThumbnailZOrder = true;
         }
 
         private void ThumbnailViewFocused(IntPtr id)
@@ -1002,7 +1053,7 @@ namespace EveOPreview.Services
             _hoveredThumbnailId = id;
 
             view.SetTopMost(true);
-            view.SetOpacity(1.0);
+            if (!StablePreviewOpacity) view.SetOpacity(1.0);
 
             if (this._configuration.ThumbnailZoomEnabled)
             {
@@ -1022,21 +1073,29 @@ namespace EveOPreview.Services
             _logger.Verbose("ThumbnailManager.ThumbnailViewLostFocus: Thumbnail lost focus (Handle: 0x{Handle:X})", id);
             this._isHoverEffectActive = false;
             _hoveredThumbnailId = IntPtr.Zero;
-            this._refreshThumbnailZOrder = true;
+            if (_configuration.ThumbnailZoomEnabled) _checkThumbnailZOrder = true;
             if (_thumbnailViews.TryGetValue(id, out var view))
             {
                 if (this._configuration.ThumbnailZoomEnabled)
                 {
                     this.ThumbnailZoomOut(view);
                 }
-                view.SetOpacity(this._configuration.ThumbnailOpacity);
+                view.SetOpacity(IsPreviewCropped(view.Title) ? 1 : this._configuration.ThumbnailOpacity);
             }
         }
 
         private void ThumbnailActivated(IntPtr id)
         {
             _logger.Verbose("ThumbnailManager.ThumbnailActivated: Thumbnail activated (Handle: 0x{Handle:X})", id);
-            if (_thumbnailViews.TryGetValue(id, out var view)) ActivateClient(view, IntPtr.Zero, IntPtr.Zero, saveLayouts: true);
+            if (_stopped || _activationInProgress || !_thumbnailViews.TryGetValue(id, out var view)) return;
+            // Require both sources to agree. A stale cached selection after Alt+Tab
+            // must never swallow the click that brings the game back.
+            if (_activeClient.Handle == id && _windowManager.GetForegroundWindowHandle() == id)
+            {
+                RaiseActivatedThumbnail(view);
+                return;
+            }
+            ActivateClient(view, IntPtr.Zero, IntPtr.Zero, saveLayouts: true);
         }
 
         private void ActivateClient(IThumbnailView view, IntPtr predicted, IntPtr previous, bool saveLayouts)
@@ -1094,6 +1153,7 @@ namespace EveOPreview.Services
                 return;
             }
 
+            _checkThumbnailZOrder = true;
             _logger.Verbose("ThumbnailManager.ThumbnailViewResized: Thumbnail resized (Handle: 0x{Handle:X})", id);
             IThumbnailView view = this._thumbnailViews[id];
 
@@ -1133,6 +1193,7 @@ namespace EveOPreview.Services
                 return;
             }
 
+            _checkThumbnailZOrder = true;
             _logger.Verbose("ThumbnailManager.ThumbnailViewMoved: Thumbnail moved (Handle: 0x{Handle:X})", id);
             IThumbnailView view = this._thumbnailViews[id];
             if (_configuration.GetThumbnailRegion(view.Title) != null) { ApplyRegionLayout(); return; }

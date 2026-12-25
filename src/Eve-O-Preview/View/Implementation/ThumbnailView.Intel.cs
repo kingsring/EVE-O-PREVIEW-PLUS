@@ -34,7 +34,7 @@ public abstract partial class ThumbnailView
         if (_disposed || _overlay == null || _overlay.Scene.Focus == mark) return;
         bool toggle = (_overlay.Scene.Focus == null) != (mark == null);
         _overlay.SetFocusMark(mark);
-        if (toggle && _cleanMode && IsActive) RefreshAppearance(true);
+        if (toggle && _cleanMode && IsActive && !_progressColor.HasValue && _overlay.Scene.Lamp==null) RefreshOverlay(false);
     }
 
     internal void SetIntel(IntelLamp lamp, string hint, Action open)

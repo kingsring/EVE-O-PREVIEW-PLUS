@@ -1,6 +1,6 @@
 namespace EveOPreview.Preview;
 
-public sealed record FocusMark(int Style, int Phase, int Dim);
+public sealed record FocusMark(int Style, int Phase, int Dim, int Pulse = 0);
 public sealed record IntelLamp(int Level, int Jumps, int Trend, int Size, int OffsetX, int OffsetY,
     bool Glow, bool ShowJumps, bool ShowTrend, bool Pulse);
 

@@ -283,6 +283,7 @@ public abstract partial class ThumbnailView : Window, IThumbnailView, IDisposabl
         get => base.Title ?? "";
         set
         {
+            if (base.Title == value) return;
             base.Title = value;
             _overlay?.SetOverlayLabel(value.Replace("EVE - ", ""));
             RefreshCycleSkipIndicator();
@@ -485,7 +486,7 @@ public abstract partial class ThumbnailView : Window, IThumbnailView, IDisposabl
     public void SetOpacity(double opacity)
     {
         if (opacity >= .9) opacity = 1;
-        if (Math.Abs(opacity - _opacity) < .1) return;
+        if (Math.Abs(opacity - _opacity) < .0001) return;
         _native.SetOpacity(opacity);
         _overlay.Opacity = opacity > .8 ? 1 : 1 - (1 - opacity) / 2;
         _opacity = opacity;
@@ -519,13 +520,61 @@ public abstract partial class ThumbnailView : Window, IThumbnailView, IDisposabl
         ZOrderChanged?.Invoke();
     }
 
+    internal IntPtr OverlayHandle => _overlay.Handle;
+    private bool WantsOverlay => !_cleanMode || _progressColor.HasValue || _overlay.Scene.Lamp != null || _overlay.Scene.Focus != null;
+
+    private static bool VisibleWindow(IntPtr handle)
+    {
+        uint style = (uint)User32NativeMethods.GetWindowLong(handle, InteropConstants.GWL_STYLE);
+        return (style & (InteropConstants.WS_VISIBLE | InteropConstants.WS_MINIMIZE)) == InteropConstants.WS_VISIBLE;
+    }
+
+    private static bool Pinned(IntPtr handle) => handle != IntPtr.Zero && VisibleWindow(handle)
+        && (User32NativeMethods.GetWindowLong(handle, InteropConstants.GWL_EXSTYLE) & InteropConstants.WS_EX_TOPMOST) != 0;
+
+    // Cached Avalonia flags can be stale after native minimization, hiding or a lost topmost bit.
+    internal bool NeedsTopmostRepair => !Pinned(Handle) || (WantsOverlay && !Pinned(OverlayHandle));
+
+    internal bool NeedsRaise(ISet<IntPtr> newer = null)
+    {
+        if (NeedsTopmostRepair) return true;
+        var image = Handle;
+        var overlay = OverlayHandle;
+        if (User32NativeMethods.GetWindowRect(image, out var area) == 0) return true;
+
+        // Only actual overlap matters. A newer preview may legitimately cover this one.
+        // Bound the walk because foreign HWNDs can disappear or change order between calls.
+        const uint previous = 3; // GW_HWNDPREV
+        bool labelAbove = !WantsOverlay;
+        var above = image;
+        for (int i = 0; i < 256; i++)
+        {
+            above = User32NativeMethods.GetWindow(above, previous);
+            if (above == IntPtr.Zero) break;
+            if (above == overlay) { labelAbove = true; continue; }
+            if (newer?.Contains(above) == true || !VisibleWindow(above)) continue;
+            if (User32NativeMethods.GetWindowRect(above, out var other) == 0 ||
+                other.Right <= area.Left || other.Left >= area.Right ||
+                other.Bottom <= area.Top || other.Top >= area.Bottom) continue;
+            // Click-through HUDs, including layout guides, should stay above the preview.
+            if ((User32NativeMethods.GetWindowLong(above, InteropConstants.GWL_EXSTYLE)
+                & InteropConstants.WS_EX_TRANSPARENT) == 0) return true;
+        }
+        return !labelAbove;
+    }
+
     public bool RestoreAndBringToFront()
     {
         if (!IsActive || IsContextMenuOpen) return true;
         SetTopMost(true);
+        if (!_native.Restore(topmost: true, raise: true)) return false;
+        if (!WantsOverlay)
+        {
+            ZOrderChanged?.Invoke();
+            return true;
+        }
         _isOverlayVisible = true;
         _overlay.RestoreGraphicsVisibility();
-        if (!_native.Restore(topmost: true, raise: true)) return false;
         const uint flags = InteropConstants.SWP_NOMOVE | InteropConstants.SWP_NOSIZE
             | InteropConstants.SWP_NOACTIVATE | InteropConstants.SWP_SHOWWINDOW | InteropConstants.SWP_NOOWNERZORDER;
         if (User32NativeMethods.IsIconic(_overlay.Handle))
@@ -640,18 +689,18 @@ public abstract partial class ThumbnailView : Window, IThumbnailView, IDisposabl
 
     private void RefreshOverlay(bool forceRefresh)
     {
-        bool showOverlay = !_cleanMode || _progressColor.HasValue || _overlay.Scene.Lamp != null || _overlay.Scene.Focus != null;
-        if (!showOverlay)
+        if (!WantsOverlay)
         {
             if (_isOverlayVisible) { _overlay.Hide(); _isOverlayVisible = false; }
             _isLocationChanged = false;
             return;
         }
         if (_isOverlayVisible && !forceRefresh) return;
-        _overlay.EnableOverlayLabel(!_cleanMode && IsOverlayEnabled);
+        bool label = !_cleanMode && IsOverlayEnabled;
+        if (_overlay.Scene.ShowTitle != label) _overlay.EnableOverlayLabel(label);
         var bounds = _native.ClientScreenBounds;
-        _overlay.Size = bounds.Size;
-        _overlay.Location = bounds.Location;
+        if (_overlay.ClientSize != bounds.Size) _overlay.ClientSize = bounds.Size;
+        if (_overlay.Location != bounds.Location) _overlay.Location = bounds.Location;
         if (!_isOverlayVisible && IsVisible)
         {
             _overlay.Show();
@@ -666,13 +715,14 @@ public abstract partial class ThumbnailView : Window, IThumbnailView, IDisposabl
     {
         if (_progressColor is not { } color)
         {
-            _overlay.SetProgressBorder(null);
+            if (_overlay.Scene.ProgressBorder != null) _overlay.SetProgressBorder(null);
             return;
         }
         int width = ClientSize.Width, height = ClientSize.Height;
         int thickness = Math.Clamp(_progressThickness, 0, Math.Min(width, height) / 2);
-        _overlay.SetProgressBorder(new OverlayBorder(color,
-            new(thickness, thickness, Math.Max(0, width - 2 * thickness), Math.Max(0, height - 2 * thickness))));
+        var inner = new PreviewRect(thickness, thickness, Math.Max(0, width - 2 * thickness), Math.Max(0, height - 2 * thickness));
+        if (_overlay.Scene.ProgressBorder is { } current && current.Color == color && current.InnerBounds == inner) return;
+        _overlay.SetProgressBorder(new OverlayBorder(color, inner));
     }
 
     private void RefreshCycleSkipIndicator()

@@ -25,18 +25,47 @@ public sealed class IntelMonitorTests(ITestOutputHelper output)
         object a=new(),b=new();
         history.Observe(a,false,0);
         history.Observe(a,true,300);
-        Assert.True(history.Flashing(349));
-        Assert.False(history.Flashing(350));
+        Assert.True(history.Flashing(149));
+        Assert.False(history.Flashing(150));
         history.Observe(b,true,400);
         Assert.Same(b,history.Last);
         Assert.True(history.Flashing(401));
-        history.Observe(null,true,420);
-        Assert.False(history.Flashing(421));
+        Assert.Same(b,history.Observe(null,true,420));
+        Assert.True(history.Flashing(421));
+        Assert.Same(b,history.Observe(null,true,554));
+        Assert.Null(history.Observe(null,true,555));
+        Assert.False(history.Flashing(556));
         Assert.Same(b,history.Last);
         history.Observe(b,true,800);
         Assert.True(history.Flashing(801));
         history.Observe(null,false,900);
         Assert.Null(history.Last);
+    }
+
+    [Fact]
+    public void SmoothSwitchRetainsUnrelatedDimmingAndReversesWithoutJumping()
+    {
+        var history=new EveOPreview.Services.FocusHistory<object>();
+        object a=new(),b=new();
+        history.Observe(a,false,0);
+        Assert.Same(a,history.Observe(null,true,170));
+        Assert.Same(b,history.Observe(b,true,205));
+        Assert.Equal(100,history.Pulse(205));
+        Assert.Equal(50,history.Pulse(280));
+        Assert.Equal(0,history.Pulse(355));
+        var fade=new EveOPreview.Services.FocusFade();
+        Assert.Equal(24,fade.Sample(24,0,true));
+        var mark=fade.Mark(2,0,24,0);
+        Assert.Same(mark,fade.Mark(2,0,fade.Sample(24,170,true),0));
+        Assert.Equal(24,fade.Sample(0,205,true));
+        Assert.Equal(12,fade.Sample(0,260,true));
+        Assert.Equal(12,fade.Sample(24,260,true));
+        Assert.Equal(24,fade.Sample(24,370,true));
+        Assert.False(fade.Running);
+        var scene=new OverlayScene { Focus=new FocusMark(2,2,24,100) };
+        Assert.False(FocusAsset.Changed(scene,scene with {Focus=new FocusMark(2,2,12,50)}));
+        Assert.False(FocusAsset.Changed(scene,scene with {Focus=new FocusMark(2,2,0)}));
+        Assert.True(FocusAsset.Changed(scene,scene with {Focus=null}));
     }
 
     [Fact]
@@ -326,6 +355,25 @@ public sealed class IntelMonitorTests(ITestOutputHelper output)
                     Assert.True(focus.Bitmap.GetPixel(style==1?180:5,5).A>0);
                     if (phase!=0 && style is 0 or 2) Assert.True(focus.Bitmap.GetPixel(372,181).A>0);
                     Assert.Equal(phase==0,focus.Bitmap.GetPixel(180,90).A>0);
+                }
+            }
+            foreach(var color in new uint[]{0xFFEF4444,0xFF22C55E})
+            {
+                var progress=new OverlayBorder(color,border.InnerBounds);
+                overlay.SetProgressBorder(progress);
+                overlay.SetFocusMark(new FocusMark(2,2,24,100));
+                TestAvalonia.Pump();
+                var renderer=typeof(ThumbnailOverlay).GetField("_renderer",System.Reflection.BindingFlags.NonPublic|System.Reflection.BindingFlags.Instance).GetValue(overlay) as NativeCompositionOverlayRenderer;
+                var uploads=renderer?.SurfaceUploadCount;
+                foreach(int dim in new[]{20,12,4,0,4,12,20,24})
+                {
+                    overlay.SetFocusMark(new FocusMark(2,2,dim,dim*4));
+                    TestAvalonia.Pump();
+                    Assert.Equal(progress,overlay.Scene.ProgressBorder);
+                    Assert.Equal(lamp,overlay.Scene.Lamp);
+                    Assert.Equal(kind,overlay.RendererKind);
+                    Assert.Equal(dim,overlay.Scene.Focus.Dim);
+                    Assert.Equal(uploads,renderer?.SurfaceUploadCount);
                 }
             }
             overlay.SetFocusMark(null);

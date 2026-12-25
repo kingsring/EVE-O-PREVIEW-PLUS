@@ -84,12 +84,15 @@ The project uses xUnit v3 and the Visual Studio test adapter. It covers the foll
   validation and automatic saving in the UI, and sending/clearing custom IDs
   alongside presets through a simulated audio pipe. UI renders are saved as
   `fps-audio-ui.png` and `fps-audio-invalid-ui.png` beside the test executable.
-- Eleven thumbnail cases cover activation order, competing topmost windows,
+- Thumbnail cases cover activation order, competing topmost windows,
   recovery after external hiding/demotion or minimizing, Hide All, individual
   and active-client hiding, focus-loss hiding, and the Always on top setting.
-  Immediate-activation cases verify that reordering precedes client activation
-  and image capture, submits the border immediately after the native focus request without a UI continuation, preserves focus,
-  and respects hiding settings without waiting for a refresh tick.
+  Immediate-activation cases verify that selection and necessary overlap repairs
+  follow the focus request without waiting for image capture or a timer tick.
+  StableLiveSwitches sends preview mouse messages on a private desktop with three
+  Forms sources and DWM thumbnails. It checks thread activation, window position
+  messages, stable progress frames and intel lamp, selective recovery and overlap.
+  The private desktop cannot establish live game frame presentation.
 
 Live-thumbnail cases also exercise the production live view with a simulated
 DWM backend: healthy refreshes and border/z-order changes retain the existing

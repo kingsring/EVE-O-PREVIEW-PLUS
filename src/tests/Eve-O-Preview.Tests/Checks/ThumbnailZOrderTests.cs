@@ -30,6 +30,7 @@ namespace EveOPreview.Tests.Checks;
 public sealed partial class ThumbnailZOrderTests(ITestOutputHelper output)
 {
     [Theory]
+    [InlineData("StableLiveSwitches")]
     [InlineData("ActivationOrder")]
     [InlineData("CompetingTopmostWindow")]
     [InlineData("HiddenWindowRecovery")]
@@ -40,6 +41,7 @@ public sealed partial class ThumbnailZOrderTests(ITestOutputHelper output)
     [InlineData("AlwaysOnTopSetting")]
     [InlineData("ImmediateCycleActivation")]
     [InlineData("ImmediateThumbnailActivation")]
+    [InlineData("SmoothFocusTransition")]
     [InlineData("ImmediateActivationRespectsHiding")]
     [InlineData("CycleSkipping")]
     [InlineData("ThumbnailMenuOrdering")]
@@ -66,15 +68,30 @@ public sealed partial class ThumbnailZOrderTests(ITestOutputHelper output)
         config.ShowThumbnailsAlwaysOnTop = true;
         config.EnableThumbnailSnap = false;
         config.HideThumbnailsDelay = 0;
-        bool needsSources = scenario.StartsWith("ThumbnailSelection") || scenario.StartsWith("ThumbnailUndo");
+        bool live = scenario == "StableLiveSwitches";
+        bool needsSources = live || scenario.StartsWith("ThumbnailSelection") || scenario.StartsWith("ThumbnailUndo");
         using var groupSourceA = needsSources ? new Form { ClientSize = new Size(600, 400) } : null;
         using var groupSourceB = needsSources ? new Form { ClientSize = new Size(800, 400) } : null;
+        using var groupSourceC = live ? new Form { ClientSize = new Size(600, 400) } : null;
+        using var logger = new LoggerConfiguration().CreateLogger();
+        var native = live ? new EveOPreview.Services.Implementation.WindowManager(Stub.Create<IHookService>(), logger) : null;
+        if (live)
+        {
+            config.EnableActiveClientHighlight = true;
+            config.MinimizeInactiveClients = false;
+            groupSourceA.Show();
+            groupSourceB.Show();
+            groupSourceC.Show();
+        }
         IntPtr foreground = new IntPtr(101);
         IntPtr predicted = IntPtr.Zero;
         Action<IntPtr> activating = null;
         var windowManager = Stub.Create<IWindowManager>((method, args) =>
         {
-            if (method.Name == "GetForegroundWindowHandle") return foreground;
+            if (live && method.Name == "GetLiveThumbnail") return native.GetLiveThumbnail((nint)args[0], (nint)args[1]);
+            if (live && method.Name == "ActivateWindow") native.ActivateWindow((nint)args[0]);
+            // An undisplayed desktop has no system foreground. Observe real thread activation.
+            if (method.Name == "GetForegroundWindowHandle") return live ? Native.GetActiveWindow() : foreground;
             if (method.Name == "PredictUpcomingClient") predicted = (IntPtr)args[0];
             if (method.Name == "ActivateWindow")
             {
@@ -116,7 +133,7 @@ public sealed partial class ThumbnailZOrderTests(ITestOutputHelper output)
         foreach (int id in new[] { 101, 102, 103 })
         {
             int clientId = id == 101 && groupSourceA != null ? groupSourceA.Handle.ToInt32()
-                : id == 102 && groupSourceB != null ? groupSourceB.Handle.ToInt32() : id;
+                : id == 102 && groupSourceB != null ? groupSourceB.Handle.ToInt32() : live ? groupSourceC.Handle.ToInt32() : id;
             pending.Add(new TestProcessInfo(clientId, "EVE - " + id));
         }
         var processMonitor = Stub.Create<IProcessMonitor>((method, args) =>
@@ -137,7 +154,11 @@ public sealed partial class ThumbnailZOrderTests(ITestOutputHelper output)
         {
             Id = (IntPtr)args[0], Title = (string)args[1], ThumbnailSize = (Size)args[2]
         });
-        using var logger = new LoggerConfiguration().CreateLogger();
+        if (live) factory = Stub.Create<IThumbnailViewFactory>((method, args) =>
+            new LiveThumbnailView(windowManager, config, manager, mediator, keyboard, logger)
+            {
+                Id = (IntPtr)args[0], Title = (string)args[1], ThumbnailSize = (Size)args[2]
+            });
         IReadOnlyList<HotkeyBinding> bindings = [];
         var hotkeys = Stub.Create<IHotkeyService>((method, args) =>
         {
@@ -148,6 +169,13 @@ public sealed partial class ThumbnailZOrderTests(ITestOutputHelper output)
             mediator, config, processMonitor, windowManager, factory, hotkeys,
             Stub.Create<IHookService>(), Stub.Create<IGlobalEvents>(), logger);
         Call(manager, "UpdateThumbnailsList");
+        if (live)
+        {
+            int requests = 0;
+            activating = _ => requests++;
+            CheckStableSwitches(manager, () => requests);
+            return;
+        }
         var views = manager.GetAllKnownClients().Values.Cast<Preview>().OrderBy(v => v.Title).ToArray();
         var a = views[0]; var b = views[1]; var c = views[2];
         using var client = new Form { Text = "Simulated EVE client" };
@@ -297,6 +325,19 @@ public sealed partial class ThumbnailZOrderTests(ITestOutputHelper output)
                     Assert.Equal(.6, b.Opacity, 2);
                     break;
                 case "ThumbnailMenuHover":
+                    var concrete=(ThumbnailManager)manager;
+                    Assert.True(concrete.StablePreviewOpacity);
+                    config.ThumbnailOpacity=.5;
+                    a.SetOpacity(.5);
+                    for(int i=0;i<20;i++)
+                    {
+                        a.ThumbnailFocused(a.Id);
+                        Assert.Equal(.5,a.Opacity,2);
+                        a.ThumbnailLostFocus(a.Id);
+                        Assert.Equal(.5,a.Opacity,2);
+                    }
+                    // Also verify that opting out still gives the original opaque menu hover.
+                    concrete.StablePreviewOpacity=false;
                     config.ThumbnailZoomEnabled = true;
                     config.ThumbnailZoomFactor = 2;
                     config.ThumbnailOpacity = .6;
@@ -852,6 +893,43 @@ public sealed partial class ThumbnailZOrderTests(ITestOutputHelper output)
                     Check(Native.GetActiveWindow() == client.Handle, "immediate cycling preserves focus");
                     break;
 
+                case "SmoothFocusTransition":
+                {
+                    var owner=(ThumbnailManager)manager;
+                    var folder=System.IO.Directory.CreateTempSubdirectory("preview-focus-");
+                    var file=System.IO.Path.Combine(folder.FullName,"Focus.settings.json");
+                    // Pre-1.0.2 file, no Smooth key. Use a simulated foreground on real preview windows.
+                    const string legacy="{\"Enabled\":true,\"Style\":2,\"Dim\":24,\"Flash\":true}";
+                    System.IO.File.WriteAllText(file,legacy);
+                    try
+                    {
+                        using var tracker=new FocusTracker(owner,folder.FullName);
+                        Assert.True(owner.StablePreviewOpacity);
+                        long clock=Environment.TickCount64;
+                        owner.RefreshFocus(tracker,a.Id,clock);
+                        owner.RefreshFocus(tracker,a.Id,clock+200);
+                        Assert.Equal(2,a.Overlay.Scene.Focus.Phase);
+                        var other=c.Overlay.Scene.Focus;
+                        Assert.Equal(24,other.Dim);
+                        owner.RefreshFocus(tracker,0,clock+210);
+                        Assert.Same(other,c.Overlay.Scene.Focus);
+                        Assert.Equal(2,a.Overlay.Scene.Focus.Phase);
+                        owner.RefreshFocus(tracker,b.Id,clock+235);
+                        Assert.Equal(2,b.Overlay.Scene.Focus.Phase);
+                        Assert.Equal(100,b.Overlay.Scene.Focus.Pulse);
+                        owner.RefreshFocus(tracker,b.Id,clock+290);
+                        Assert.Equal(12,a.Overlay.Scene.Focus.Dim);
+                        Assert.Equal(12,b.Overlay.Scene.Focus.Dim);
+                        owner.RefreshFocus(tracker,b.Id,clock+400);
+                        Assert.Equal(24,a.Overlay.Scene.Focus.Dim);
+                        Assert.Equal(0,b.Overlay.Scene.Focus.Dim);
+                        Assert.Equal(0,b.Overlay.Scene.Focus.Pulse);
+                        Assert.Same(other,c.Overlay.Scene.Focus);
+                        Assert.Equal(legacy,System.IO.File.ReadAllText(file));
+                    }
+                    finally { System.IO.File.Delete(file); folder.Delete(); }
+                    break;
+                }
                 case "ImmediateThumbnailActivation":
                     config.EnableActiveClientHighlight = true;
                     Native.SetActiveWindow(client.Handle);

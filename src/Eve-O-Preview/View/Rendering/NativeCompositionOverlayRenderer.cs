@@ -29,7 +29,8 @@ public sealed class NativeCompositionOverlayRenderer : IOverlayRenderer
     private Surface _progressSurface, _lampSurface;
     private nint _lampVisual;
     private Surface _focusSurface;
-    private nint _focusVisual;
+    private nint _focusVisual,_focusEffect,_dimVisual,_dimEffect;
+    private Surface _dimSurface;
     private long _focusPixels;
     private long _lampPixels;
     private nint _progressTop, _progressBottom, _progressLeft, _progressRight;
@@ -117,6 +118,12 @@ public sealed class NativeCompositionOverlayRenderer : IOverlayRenderer
             AddVisual(_alertClipVisual, _alertVisual);
             // Damage tint and alerts are behind text so names/stats remain legible.
             _focusVisual = CreateVisual(_device.Composition);
+            _dimVisual=CreateVisual(_device.Composition);
+            _dimEffect=CreateEffect(_device.Composition);
+            _focusEffect=CreateEffect(_device.Composition);
+            SetEffect(_dimVisual,_dimEffect);
+            SetEffect(_focusVisual,_focusEffect);
+            AddVisual(_root,_dimVisual);
             AddVisual(_root, _focusVisual);
             AddVisual(_root, _damageVisual);
             AddVisual(_root, _alertClipVisual);
@@ -170,7 +177,7 @@ public sealed class NativeCompositionOverlayRenderer : IOverlayRenderer
         UpdateAlertGeometry();
         UpdateBorder();
         UpdateProgressBorder();
-        if (_scene.Focus != null) UpdateFocus();
+        if (_scene.Focus != null) { UpdateFocus(); UpdateFocusOpacity(); }
         if (_scene.Lamp != null) UpdateLamp();
         UpdateDamageTint();
         UploadScene(titleChanged: true, statsChanged: true);
@@ -183,6 +190,12 @@ public sealed class NativeCompositionOverlayRenderer : IOverlayRenderer
         VerifyThread();
         ArgumentNullException.ThrowIfNull(scene);
         if (SceneEquals(_scene, scene)) return;
+        if (_scene.Focus!=scene.Focus && !FocusAsset.Changed(_scene,scene) && (_scene with { Focus=scene.Focus })==scene)
+        {
+            _scene=scene;
+            if(_size.Width>0) { UpdateFocusOpacity(); CommitChanges(); }
+            return;
+        }
         bool titleChanged = !TitleEquals(_scene, scene);
         bool statsChanged = _scene.Font.Family != scene.Font.Family || _scene.Font.Style != scene.Font.Style
             || _scene.StatsStyle != scene.StatsStyle || !_scene.Stats.SequenceEqual(scene.Stats);
@@ -198,6 +211,7 @@ public sealed class NativeCompositionOverlayRenderer : IOverlayRenderer
         bool progressChanged = _scene.ProgressBorder != scene.ProgressBorder;
         bool damageChanged = _scene.DamageTint != scene.DamageTint;
         bool focusChanged = FocusAsset.Changed(_scene, scene);
+        bool focusOpacityChanged=focusChanged || _scene.Focus!=scene.Focus;
         bool lampChanged = _scene.Lamp != scene.Lamp;
         _scene = scene;
         if (_size.Width == 0) return;
@@ -206,6 +220,7 @@ public sealed class NativeCompositionOverlayRenderer : IOverlayRenderer
         if (borderChanged) UpdateBorder();
         if (progressChanged) UpdateProgressBorder();
         if (focusChanged) UpdateFocus();
+        if (focusOpacityChanged) UpdateFocusOpacity();
         if (lampChanged) UpdateLamp();
         if (damageChanged) UpdateDamageTint();
         UpdateDamageIntensity();
@@ -389,9 +404,28 @@ public sealed class NativeCompositionOverlayRenderer : IOverlayRenderer
         NativeCompositionInterop.SetOpacity(_borderEffect, 1);
     }
 
+    // Animate only composition opacity. Reuse one opaque black pixel for the entire fade.
+    private void UpdateFocusOpacity()
+    {
+        NativeCompositionInterop.SetOpacity(_focusEffect,FocusAsset.Intensity(_scene.Focus));
+        int dim=_scene.Focus?.Dim??0;
+        if(dim>0)
+        {
+            if(_dimSurface.Handle==0)
+            {
+                using var pixel=new Bitmap(1,1,PixelFormat.Format32bppPArgb);
+                pixel.SetPixel(0,0,Color.Black);
+                ReplaceSurface(ref _dimSurface,_dimVisual,pixel);
+            }
+            var area=FocusAsset.Bounds(_scene,_size);
+            SetScaleAndOffset(_dimVisual,area.Width,area.Height,area.X,area.Y);
+        }
+        NativeCompositionInterop.SetOpacity(_dimEffect,dim/100f);
+    }
+
     private void UpdateFocus()
     {
-        using var asset = FocusAsset.Draw(_scene, _size);
+        using var asset = FocusAsset.Marker(_scene, _size);
         UpdateAsset(ref _focusSurface, _focusVisual, asset, ref _focusPixels);
     }
 
@@ -541,6 +575,8 @@ public sealed class NativeCompositionOverlayRenderer : IOverlayRenderer
             ReleaseSurface(ref _borderSurface); Release(ref _borderTop); Release(ref _borderBottom);
             Release(ref _borderLeft); Release(ref _borderRight); Release(ref _borderRoot); Release(ref _borderEffect);
         ReleaseSurface(ref _focusSurface); Release(ref _focusVisual);
+        ReleaseSurface(ref _dimSurface); Release(ref _dimVisual);
+        Release(ref _focusEffect); Release(ref _dimEffect);
         ReleaseSurface(ref _lampSurface); Release(ref _lampVisual);
         ReleaseSurface(ref _progressSurface); Release(ref _progressTop); Release(ref _progressBottom);
             Release(ref _progressLeft); Release(ref _progressRight); Release(ref _progressRoot); Release(ref _progressEffect);

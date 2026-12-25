@@ -7,18 +7,30 @@ namespace EveOPreview.View.Rendering;
 
 internal static class FocusAsset
 {
-    internal static bool Changed(OverlayScene a, OverlayScene b) =>
-        a.Focus != b.Focus || b.Focus != null && (a.ProgressBorder != b.ProgressBorder ||
-        a.Lamp?.Size != b.Lamp?.Size || a.Lamp?.OffsetX != b.Lamp?.OffsetX || a.Lamp?.OffsetY != b.Lamp?.OffsetY ||
-        a.AlertBounds != b.AlertBounds || a.ActiveBorder != b.ActiveBorder);
-
-    internal static OverlaySceneRasterizer.Asset Draw(OverlayScene scene, PreviewSize size)
+    internal static Rectangle Bounds(OverlayScene scene,PreviewSize size)
     {
-        if (scene.Focus is not { } mark || size.Width < 12 || size.Height < 12) return null;
         var area = new Rectangle(0, 0, size.Width, size.Height);
         foreach (var inset in new[] { scene.ProgressBorder?.InnerBounds, scene.ActiveBorder?.InnerBounds, scene.AlertBounds })
             if (inset is { Width: > 0, Height: > 0 } r)
                 area.Intersect(new Rectangle(r.X, r.Y, r.Width, r.Height));
+        return area;
+    }
+
+    internal static float Intensity(FocusMark mark) =>
+        mark is { Phase:2, Pulse:>=0 } ? .85f+.15f*Math.Clamp(mark.Pulse,0,100)/100f : 1f;
+
+    internal static bool Changed(OverlayScene a, OverlayScene b) =>
+        a.Focus?.Phase != b.Focus?.Phase || a.Focus?.Style != b.Focus?.Style || b.Focus != null && (a.ProgressBorder != b.ProgressBorder ||
+        a.Lamp?.Size != b.Lamp?.Size || a.Lamp?.OffsetX != b.Lamp?.OffsetX || a.Lamp?.OffsetY != b.Lamp?.OffsetY ||
+        a.AlertBounds != b.AlertBounds || a.ActiveBorder != b.ActiveBorder);
+
+    internal static OverlaySceneRasterizer.Asset Marker(OverlayScene scene,PreviewSize size) =>
+        scene.Focus is { Phase:>0 } ? Draw(scene,size) : null;
+
+    internal static OverlaySceneRasterizer.Asset Draw(OverlayScene scene, PreviewSize size)
+    {
+        if (scene.Focus is not { } mark || size.Width < 12 || size.Height < 12) return null;
+        var area=Bounds(scene,size);
         if (area.Width < 10 || area.Height < 10) return null;
         var bitmap = new Bitmap(area.Width, area.Height, PixelFormat.Format32bppPArgb);
         using var g = Graphics.FromImage(bitmap);

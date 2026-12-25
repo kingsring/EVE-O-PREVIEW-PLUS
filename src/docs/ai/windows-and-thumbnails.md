@@ -54,13 +54,13 @@ Renames update `view.Title`, publish removed/added title entries, and reapply cl
 `RefreshThumbnails` executes these policies in order:
 
 1. Return immediately for a null foreground HWND, a transient state during activation. Avoid saving/hiding/reordering against that unknown state.
-2. Identify an EVE/preview/overlay HWND or the main application window. Mark z order dirty for a foreground transition into an EVE/main window, or an always-on-top setting change.
+2. Identify an EVE/preview/overlay HWND or the main application window. Request a layer check on return from another application, a switch discovered by polling, or an always-on-top setting change.
 3. Update the active client when the foreground HWND is a known **source** HWND; remember other non-client windows in `_externalApplication`.
 4. Compute focus-loss hiding, then count down `_hideThumbnailsDelay`. This is a count of refresh rounds, not milliseconds.
 5. Force rendering maintenance every two non-null-foreground refresh calls (`FORCED_REFRESH_CYCLE_THRESHOLD = 2`). Additional explicit refresh calls also affect that count.
 6. Suppress view callbacks; process delayed location saving only when no hover effect or move/resize interaction is active. Snapping already happened during movement.
 7. Hide disabled previews, previews subject to global focus-loss hiding, or the configured active-client preview. Otherwise apply location/opacity/topmost when not hovering or interacting, overlay settings, and active highlight; then show or refresh.
-8. Restore dirty thumbnail z order and reenable callbacks.
+8. Repair damaged pairs and overlapping order inversions when necessary, then reenable callbacks.
 
 `HideActiveClientThumbnail` and per-title disabling are independent checks. A hidden preview remains in `_thumbnailViews`, and cycling filters by running titles, not preview visibility. `_activeClient` remembers the last selected EVE client even when an external app takes foreground.
 
@@ -97,9 +97,11 @@ Restoration does not call framework `Show`, refresh the image or register DWM ag
 
 ### Z order follows activation history and changes only when needed
 
-`_thumbnailActivationOrder` stores oldest first and newest last. New previews enter at index 0; activation removes/reappends the source HWND. `RestoreThumbnailZOrder` raises intended-visible previews in this order, leaving the most recently activated preview on top among overlapping previews. It runs only when `_refreshThumbnailZOrder` is dirty and `ShowThumbnailsAlwaysOnTop` is enabled. Failed raises dirty the next retry.
+The activation list stores source HWNDs from oldest to newest. New previews enter at index 0. `SwitchActiveClient` moves the active source to the end. A normal click on the current selection skips activation only if Windows also reports that source in the foreground. A stale selection after Alt+Tab must still request focus.
 
-`RaiseActivatedThumbnail` updates the order and raises the selected visible/enabled preview immediately after requesting source focus and submitting its selection frame, before layout work and timer maintenance. Both `SetActive` and the click activation callback use it. It skips immediate native raising when always-on-top is off, the preview is hidden/disabled, or the active-client-preview-hiding option is enabled.
+When `_checkThumbnailZOrder` is set and Always on top is enabled, `RestoreThumbnailZOrder` checks visible pairs in activation order. The remaining newer pairs may legitimately cover the current pair. `ThumbnailView.NeedsRaise` checks native visibility, minimization, topmost state, label order and overlapping higher windows. Separate, healthy pairs retain their existing native order. Repairing a lower pair may require rechecking higher overlapping pairs. Failed repairs are retried. Timer maintenance checks native state even when managed visibility is unchanged.
+
+After the source focus request and selection frame submission, `RaiseActivatedThumbnail` immediately repairs the selected pair only if necessary. It skips native raising with Always on top off, an inactive or disabled preview, or applicable active-client hiding. An open menu defers repair. Clean previews without a visible overlay retain their image-only state.
 
 Keep the immediate raise and periodic repair as separate responsibilities. Reordering every refresh can disturb other topmost windows; relying only on cached `TopMost` cannot repair native visibility/z-order changes.
 
