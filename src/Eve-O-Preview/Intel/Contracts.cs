@@ -4,12 +4,21 @@ using System.Collections.Generic;
 
 namespace EveOPreview.Intel;
 
-public sealed record Report(string System, DateTimeOffset At, string Text, string Target, int Count, bool Clear);
+public sealed record Report(string System, DateTimeOffset At, string Text, string Target, int Count, bool Clear)
+{
+    public string Channel { get; init; } = "";
+    public string Display => Channel.Length==0 ? Text : $"[{Channel}] {Text}";
+}
 public sealed record Threat(Report Report, int Jumps, int Level, int Trend, string[] Trail);
-public sealed record Pilot(string Name, string System, bool Active);
+public sealed record Pilot(string Name, string System, bool Active)
+{
+    internal DateTimeOffset? SessionStart { get; init; }
+    internal string LocationHint { get; init; } = "";
+}
 public sealed record IntelFrame(string Status, bool Healthy, Pilot[] Pilots, Report[] Reports,
     Dictionary<string, Threat[]> Threats, GateMap Map, bool Simulation)
 {
+    public Report[] Departed { get; init; } = [];
     public string[] Cleared { get; init; } = [];
     public string Diagnostics { get; init; } = "";
     public Threat[] ConstellationReports { get; init; } = [];

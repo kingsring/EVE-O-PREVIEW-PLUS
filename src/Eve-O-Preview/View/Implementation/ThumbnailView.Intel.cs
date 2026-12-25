@@ -29,6 +29,14 @@ public abstract partial class ThumbnailView
         if (hover) ToolTip.SetIsOpen(this, true);
     }
 
+    internal void SetFocusMark(FocusMark mark)
+    {
+        if (_disposed || _overlay == null || _overlay.Scene.Focus == mark) return;
+        bool toggle = (_overlay.Scene.Focus == null) != (mark == null);
+        _overlay.SetFocusMark(mark);
+        if (toggle && _cleanMode && IsActive) RefreshAppearance(true);
+    }
+
     internal void SetIntel(IntelLamp lamp, string hint, Action open)
     {
         if (_disposed || _overlay == null) return;

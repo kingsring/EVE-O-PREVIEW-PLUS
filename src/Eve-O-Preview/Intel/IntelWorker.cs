@@ -11,7 +11,8 @@ namespace EveOPreview.Intel;
 internal sealed class IntelWorker(string root) : IDisposable
 {
     private GateMap _map;
-    private IntelFeed _feed;
+    private readonly LocalPositionReader _positions = new();
+    private ChannelLogs _feed;
     private IntelAnalysis _live = new(), _demo = new();
     private readonly IntelVoice _voice = new();
     private string _source, _file, _demoId;
@@ -45,12 +46,12 @@ internal sealed class IntelWorker(string root) : IDisposable
         }
         string channel = options.Channel.Trim();
         string chat = Path.Combine(EveLogDirectory.Resolve(logs), "Chatlogs");
-        var source = Path.Combine(chat, channel);
+        var source = chat+"|"+channel;
         if (_feed != null && (!options.Enabled || source != _source)) Disconnect();
         var cleared = new List<string>();
         if (options.Enabled && (demoId.Length==0 || Directory.Exists(chat)))
         {
-            _feed ??= new IntelFeed(chat, channel, _map);
+            _feed ??= new ChannelLogs(chat, channel, _map);
             _source = source;
             foreach (var report in _feed.Poll(now))
             {
@@ -59,6 +60,7 @@ internal sealed class IntelWorker(string root) : IDisposable
             }
         }
         pilots = pilots.Select(p => p with { System = _map.Normalize(p.System) }).ToArray();
+        if (demoId.Length==0) _positions.Fill(pilots, chat, _map, now);
         string center = options.ResolveCenter(_map,pilots);
         bool sim = demoId.Length > 0;
         if (sim)
@@ -90,13 +92,14 @@ internal sealed class IntelWorker(string root) : IDisposable
         var reports = analysis.Current(now, options);
         foreach (string system in pilots.Select(p => p.System).Append(center).Where(s => s.Length > 0).Distinct())
             threats[system] = analysis.Evaluate(system, _map, now, options);
-        bool healthy = sim || _feed?.Healthy == true;
+        bool healthy = sim || _feed?.Ready > 0;
         var status = sim ? "模拟中 · " + center : _feed?.Status ?? "监控未开启";
-        if (!sim && options.Enabled && pilots.Any(p => p.System.Length == 0)) status += " · 部分位置未知，请检查战斗日志";
+        if (!sim && options.Enabled && pilots.Any(p => p.System.Length == 0)) status += " · 部分位置未知，请查看角色定位提示";
         if (sim && demoId.StartsWith("clear:")) cleared.Add(center);
         int region=options.WholeRegion && center.Length>0 ? (_map.Regions.ContainsKey(options.RegionId)?options.RegionId:_map.RegionOf(center)) : 0;
         return new(status, healthy, pilots, reports, threats, _map, sim)
         {
+            Departed = analysis.Departed,
             Diagnostics = _feed?.Diagnostics ?? "频道监控未开启",
             DisplayRegion=region,
             RegionReports=region==0 ? [] : analysis.Evaluate(center,_map,now,options,region:region),

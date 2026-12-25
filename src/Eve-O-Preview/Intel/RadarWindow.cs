@@ -14,35 +14,15 @@ internal sealed class RadarWindow : Window
 {
     private readonly IntelOptions _options;
     private readonly Action _save;
-    private readonly TextBlock _status = Look.Label("加载星门网络…",13,"#64DCD7");
-    private readonly TextBlock _list = Look.Label("",13);
-    private readonly TextBlock _feed = Look.Label("",12,"#ABC1D5");
-    private static string Hops(int n) => n==int.MaxValue ? "无星门路线" : $"{n} 跳";
-    private readonly TextBlock _hint = Look.Label("",12,"#FACC15");
-    private readonly TextBox _system = new() { Width=120,Watermark="中心星系" };
-    private readonly Canvas _canvas = new() { Background=Look.Ink("#09131D") };
-    private readonly ScrollViewer _scroll;
-    private readonly Dictionary<string,Point> _positions = new();
-    private readonly Dictionary<string,(Border Node,TextBlock Name)> _nodes = new();
-    private readonly List<(string From,string To,Line Line)> _lines = [];
-    private readonly List<Control> _arrows = [];
-    private readonly List<Control> _labels = [];
+    private readonly RadarPanel _panel;
     private IntelFrame _frame;
-    private string _center="", _key="", _drag;
-    private Point _origin, _initial;
-    private double _zoom=1;
-    private bool _edit;
-    private string _drawingKey;
-    private bool _fitPending;
-    private readonly ComboBox _region = new() { Width=230, Margin=new Thickness(0,2,6,2) };
-    private int[] _regionIds=[];
-    private bool Regional => _frame?.DisplayRegion>0;
-    private bool Compact => Regional && _zoom<.62;
+    internal HourHeat Heat { get=>_panel.Heat; set=>_panel.Heat=value; }
+    public void Refresh(IntelFrame frame) => _panel.Refresh(_frame=frame);
     internal FloatingRadar Floating { get; private set; }
     public void Error(string text)
     {
-        _status.Text=text;
-        if (Floating!=null) { ShowFull(); _hint.Text=text; }
+        _panel.Error(text);
+        if (Floating!=null) { ShowFull();  }
     }
     internal void ShowFull()
     {
@@ -51,7 +31,7 @@ internal sealed class RadarWindow : Window
         if (!IsVisible) Show();
         WindowState=WindowState.Normal;
         Activate();
-        _drawingKey=null;
+        _panel.ResetDrawing();
     }
     internal void ToggleFloating()
     {
@@ -97,6 +77,50 @@ internal sealed class RadarWindow : Window
             options.RadarX=Position.X; options.RadarY=Position.Y; options.RadarWidth=Bounds.Width; options.RadarHeight=Bounds.Height; }
             save(); };
         Background=Look.Ink("#101E2C"); Foreground=Brushes.White;
+        Content=_panel=new RadarPanel(options,save,settings,history,ToggleFloating,this);
+    }
+}
+
+internal sealed class RadarPanel : UserControl
+{
+    internal void ResetDrawing()=>_drawingKey=null;
+    private readonly IntelOptions _options;
+    private readonly Action _save;
+    private readonly TextBlock _status = Look.Label("加载星门网络…",13,"#64DCD7");
+    private readonly TextBlock _list = Look.Label("",13);
+    private readonly TextBlock _feed = Look.Label("",12,"#ABC1D5");
+    private static string Hops(int n) => n==int.MaxValue ? "无星门路线" : $"{n} 跳";
+    private readonly TextBlock _hint = Look.Label("",12,"#FACC15");
+    private readonly TextBox _system = new() { Width=120,Watermark="中心星系" };
+    private readonly Canvas _canvas = new() { Background=Look.Ink("#09131D") };
+    private readonly ScrollViewer _scroll;
+    private readonly Dictionary<string,Point> _positions = new();
+    private readonly Dictionary<string,(Border Node,TextBlock Name)> _nodes = new();
+    private readonly List<(string From,string To,Line Line)> _lines = [];
+    private readonly List<Control> _arrows = [];
+    private readonly List<Control> _labels = [];
+    private IntelFrame _frame;
+    private string _center="", _key="", _drag;
+    private Point _origin, _initial;
+    private double _zoom=1;
+    private bool _edit;
+    private string _drawingKey;
+    private bool _fitPending;
+    private readonly ComboBox _region = new() { Width=230, Margin=new Thickness(0,2,6,2) };
+    private int[] _regionIds=[];
+    private readonly Action _syncControls;
+    private bool Regional => _frame?.DisplayRegion>0;
+    private bool Compact => Regional && _zoom<.62;
+    private readonly RadarWindow _window;
+    private FloatingRadar Floating => _window?.Floating;
+    internal void Error(string text) => _status.Text=text;
+    internal RadarPanel(IntelOptions options, Action save, Action settings, Action history, Action toggle, RadarWindow window=null)
+    {
+        _window=window;
+        _options=options;
+        _save=save;
+        Background=Look.Ink("#101E2C");
+        Foreground=Brushes.White;
         _system.Text=options.Center;
         _scroll=new ScrollViewer { Content=_canvas,HorizontalScrollBarVisibility=Avalonia.Controls.Primitives.ScrollBarVisibility.Auto };
         var scope=new ComboBox { ItemsSource=new[]{"按跳数","整个星座","整个星域"},
@@ -121,8 +145,8 @@ internal sealed class RadarWindow : Window
             options.Center=name; _system.Text=name; save();
         }
         _system.KeyDown+=(_,e)=> { if(e.Key==Key.Enter) Choose(); };
-        var pin=new CheckBox { Content="置顶",IsChecked=Topmost,Foreground=Brushes.White };
-        pin.IsCheckedChanged+=(_,_)=> { options.Topmost=Topmost=pin.IsChecked==true; save(); };
+        var pin=new CheckBox { Content="置顶",IsVisible=window!=null,IsChecked=options.Topmost,Foreground=Brushes.White };
+        pin.IsCheckedChanged+=(_,_)=> { options.Topmost=window.Topmost=pin.IsChecked==true; save(); };
         scope.SelectionChanged+=(_,_)=>{
             options.WholeConstellation=scope.SelectedIndex==1;
             _region.IsVisible=options.WholeRegion=scope.SelectedIndex==2;
@@ -137,22 +161,29 @@ internal sealed class RadarWindow : Window
             SelectedIndex=Math.Clamp(options.FloatingAnchor,0,4),Margin=new Thickness(0,2,5,2) };
         sizePicker.SelectionChanged+=(_,_)=>{ if(sizePicker.SelectedIndex>=0) { options.FloatingWidth=widths[sizePicker.SelectedIndex]; save(); } };
         corner.SelectionChanged+=(_,_)=>{ options.FloatingAnchor=corner.SelectedIndex; save(); };
-        var mini=Look.Button("悬浮模式",ToggleFloating,true);
+        _syncControls=()=>{
+            scope.SelectedIndex=options.WholeRegion?2:options.WholeConstellation?1:0;
+            sizePicker.SelectedIndex=Array.IndexOf(widths,options.FloatingWidth);
+            corner.SelectedIndex=Math.Clamp(options.FloatingAnchor,0,4);
+            int index=Array.IndexOf(_regionIds,options.RegionId);
+            if(index>=0) _region.SelectedIndex=index;
+        };
+        var mini=Look.Button("悬浮模式",toggle,true);
         ToolTip.SetTip(mini,"透明置顶，点击穿透。悬停查看安全分和实时敌情，移开自动隐藏，从托盘切回完整雷达。");
         var top = new StackPanel { Margin=new Thickness(12,8),Spacing=5,Children={
             Look.Row(mini,Look.Button("跟随角色",()=>{
                 options.Center=""; options.Pinned=false; options.FollowPilot=""; options.RegionId=0;
                 _system.Text=""; _center=""; _hint.Text=""; save();
-            }),sizePicker,corner,Look.Label("托盘可切回完整雷达",12,"#93AABE")),
+            }),sizePicker,corner,Look.Label("再次点击悬浮模式可切回独立窗口",12,"#93AABE")),
             Look.Row(scope,_region,_system,Look.Button("定位",Choose,true),Look.Button("−",()=>Zoom(.8)),Look.Button("+",()=>Zoom(1.25)),
                 Look.Button("适配",Fit),Look.Button("居中",FocusCenter),Look.Button("布局",()=>{ _edit=!_edit; _hint.Text=_edit?"拖动节点调整位置，松开自动保存":""; }),
                 Look.Button("重排",()=>{options.Layouts.Remove(_key); _key=""; save(); }),
                 Look.Button("列表",()=>{ options.ListVisible=!options.ListVisible; save(); }),
-                Look.Button("透明度",()=>{ options.RadarOpacity=Opacity=Opacity<.7?1:Opacity-.15; save(); }),
+                window==null ? new Border { IsVisible=false } : Look.Button("透明度",()=>{ options.RadarOpacity=window.Opacity=window.Opacity<.7?1:window.Opacity-.15; save(); }),
                 Look.Button("设置",settings),Look.Button("安全分析",history??(()=>{}),true),pin),_status,_feed,_hint }};
         var bottom=new ScrollViewer { MaxHeight=110,Content=_list,Margin=new Thickness(12,4) };
         DockPanel.SetDock(top,Dock.Top); DockPanel.SetDock(bottom,Dock.Bottom);
-        Content=new DockPanel { Background=Background,Children={top,bottom,_scroll} };
+        Content=new ThemeVariantScope { RequestedThemeVariant=Avalonia.Styling.ThemeVariant.Dark, Child=new DockPanel { Background=Background,Children={top,bottom,_scroll} } };
     }
 
     private void Fit()
@@ -278,6 +309,7 @@ internal sealed class RadarWindow : Window
     public void Refresh(IntelFrame frame)
     {
         _frame=frame;
+        _syncControls();
         if (_regionIds.Length==0 && frame.Map.Regions.Count>0)
         {
             var regions=frame.Map.Regions.OrderBy(p=>p.Key is 10000003 or 10000015 or 10000010 or 10000029 ? 0:1)
@@ -298,7 +330,7 @@ internal sealed class RadarWindow : Window
             _center=_key=_drawingKey="";
             _canvas.Children.Clear(); _positions.Clear(); _nodes.Clear(); _lines.Clear();
             _list.Text=_feed.Text="";
-            _status.Text="等待角色定位 · 请确认已开启战斗日志";
+            _status.Text="等待角色定位 · 请检查本地频道日志和预警设置中的定位提示";
             Floating?.WaitForLocation();
             return;
         }
@@ -319,13 +351,16 @@ internal sealed class RadarWindow : Window
         string range=Regional ? frame.Map.Regions[frame.DisplayRegion] : whole ? "星座 "+frame.Map.ConstellationName(center) : Hops(_options.Radius);
         _status.Text=$"{center}   ·   {range}   /   {distances.Count} 星系   ·   范围内 {threats.Length} 条   /   全频道 {frame.Reports.Length} 条"+(Heat==null?"":$"  ·  近90天 {Heat.Hour:00}时  绿低 橙中 红高");
         _feed.Foreground=Look.Ink(frame.Healthy?"#A8BACD":"#F6C76F");
-        _feed.Text=frame.Status;
+        var departed=frame.Departed.Where(r=>distances.ContainsKey(r.System)).ToArray();
+        _feed.Text=frame.Status+(departed.Length>0?$"   ·   {departed.Length} 条去向待确认":"");
         ToolTip.SetTip(_feed,frame.Diagnostics);
         _list.IsVisible=_options.ListVisible;
         _list.Text=string.Join("\n",threats.Take(30).Select(t=>
-            $"{Hops(t.Jumps)}   {t.Report.System}   {(t.Trend==1?"↓ 靠近":t.Trend==-1?"↑ 远离":"")}  {Math.Max(0,(int)(DateTimeOffset.UtcNow-t.Report.At).TotalSeconds)} 秒前    {t.Report.Text}"));
-        string drawingKey = center+";"+string.Join('|',frame.Pilots.Select(p=>p.System))+";"+
-            string.Join('|',threats.Select(t=>$"{t.Level}/{t.Report.Text}/{string.Join(',',t.Trail)}"));
+            $"{Hops(t.Jumps)}   {t.Report.System}   {(t.Trend==1?"↓ 靠近":t.Trend==-1?"↑ 远离":"")}  {Math.Max(0,(int)(DateTimeOffset.UtcNow-t.Report.At).TotalSeconds)} 秒前    {t.Report.Display}"));
+        foreach(var r in departed.Take(12))
+            _list.Text+=$"\n{r.At.LocalDateTime:HH:mm:ss}  已离开 {r.System} · 去向待确认  {r.Display}";
+        string drawingKey = string.Join('|',departed.Select(r=>r.System+r.At.Ticks+r.Display))+center+";"+string.Join('|',frame.Pilots.Select(p=>p.System))+";"+
+            string.Join('|',threats.Select(t=>$"{t.Level}/{t.Report.Display}/{string.Join(',',t.Trail)}"));
         if (drawingKey==_drawingKey && Heat==_drawnHeat) return;
         _drawnHeat=Heat;
         _drawingKey=drawingKey;
@@ -336,11 +371,12 @@ internal sealed class RadarWindow : Window
             var marker=own==0?"":$" ×{own}";
             text.Text=name+marker+(t?.Report.Count>0?$" {t.Report.Count}+":"");
             text.Foreground=Look.Ink(name==center?"#62F6EA":own>0?"#FFFFFF":"#B6CDE0");
-            node.BorderBrush=Look.Ink(t!=null?Look.Signal(t.Level):name==center?"#2DD4BF":own>0?"#FFFFFF":"#425975");
+            var left=departed.FirstOrDefault(r=>r.System==name);
+            node.BorderBrush=Look.Ink(t!=null?Look.Signal(t.Level):left!=null?"#FFC16D":name==center?"#2DD4BF":own>0?"#FFFFFF":"#425975");
             var tint=Heat?.Color(name);
             node.Background=Look.Ink(t==null && tint!=null ? (Compact?tint:"#99"+tint[1..]) : Compact ? (t!=null ? Look.Signal(t.Level) : name==center?"#2DD4BF":own>0?"#FFFFFF":"#385268") :
                 t==null?"#122435":t.Level>=4?"#66202B":"#443021");
-            ToolTip.SetTip(node,$"{name} · {Hops(distances[name])}  {Heat?.Hint(name)}\n"+string.Join("\n",threats.Where(a=>a.Report.System==name).Select(a=>a.Report.Text)));
+            ToolTip.SetTip(node,$"{name} · {Hops(distances[name])}  {Heat?.Hint(name)}\n"+(left==null?"":$"已离开该星系 · 去向待确认  {left.Display}\n")+string.Join("\n",threats.Where(a=>a.Report.System==name).Select(a=>a.Report.Display)));
         }
         foreach(var label in _labels) _canvas.Children.Remove(label);
         _labels.Clear();

@@ -19,6 +19,27 @@ public sealed class IntelMonitorTests(ITestOutputHelper output)
     private static readonly DateTimeOffset Now = DateTimeOffset.FromUnixTimeSeconds(1800000000);
     private static readonly IntelOptions Options = new() { Enabled=true, Channel="TestIntel" };
     [Fact]
+    public void ForegroundChangesFlashOnceAndRememberOnlyLiveClients()
+    {
+        var history=new EveOPreview.Services.FocusHistory<object>();
+        object a=new(),b=new();
+        history.Observe(a,false,0);
+        history.Observe(a,true,300);
+        Assert.True(history.Flashing(349));
+        Assert.False(history.Flashing(350));
+        history.Observe(b,true,400);
+        Assert.Same(b,history.Last);
+        Assert.True(history.Flashing(401));
+        history.Observe(null,true,420);
+        Assert.False(history.Flashing(421));
+        Assert.Same(b,history.Last);
+        history.Observe(b,true,800);
+        Assert.True(history.Flashing(801));
+        history.Observe(null,false,900);
+        Assert.Null(history.Last);
+    }
+
+    [Fact]
     public void GatesAndReplay()
     {
         Assert.Equal(5, Map.Distances("Home",5)["EE-5"]);
@@ -64,8 +85,57 @@ public sealed class IntelMonitorTests(ITestOutputHelper output)
             File.AppendAllText(path,"* clr\r\n",Encoding.Unicode);
             Assert.True(Assert.Single(feed.Poll(now.AddMinutes(2))).Clear);
             Assert.Contains("已接收新增",feed.Status);
-            Assert.Contains("BB-2 · 清场",feed.Diagnostics);
+            Assert.Contains("BB-2 · 已离开该星系",feed.Diagnostics);
             Assert.Empty(feed.Poll(now.AddMinutes(3)));
+        }
+        finally { dir.Delete(true); }
+    }
+
+    [Fact]
+    public void DepartureKeepsTrailAcrossChannels()
+    {
+        var a=new IntelAnalysis();
+        a.Add(new Report("CC-3",Now.AddSeconds(-40),"CC-3 Pilot","Pilot",0,false){Channel="A"});
+        a.Add(new Report("BB-2",Now.AddSeconds(-20),"BB-2 Pilot","Pilot",0,false){Channel="A"});
+        a.Add(new Report("BB-2",Now.AddSeconds(-10),"BB-2 clr","",0,true){Channel="A"});
+        Assert.Empty(a.Current(Now,Options));
+        Assert.Equal("BB-2",Assert.Single(a.Departed).System);
+        a.Add(new Report("AA-1",Now,"AA-1 Pilot","Pilot",0,false){Channel="B"});
+        var t=Assert.Single(a.Evaluate("Home",Map,Now,Options));
+        Assert.Equal(1,t.Trend);
+        Assert.Equal(new[]{"CC-3","BB-2","AA-1"},t.Trail);
+        Assert.Empty(a.Departed);
+    }
+
+    [Fact]
+    public void MultipleChannelsShareReportsButClearIndependently()
+    {
+        var dir=Directory.CreateTempSubdirectory("multi-");
+        try
+        {
+            const string channels=" North \r\nNorth_Intel\nNORTH\n\nMissing ";
+            Assert.Equal(3,ChannelLogs.Names(channels).Length);
+            var now=DateTimeOffset.UtcNow;
+            string Log(string body)=>$"[ {now.UtcDateTime:yyyy.MM.dd HH:mm:ss} ] Pilot > {body}\r\n";
+            void Write(string channel,string body)=>File.WriteAllText(Path.Combine(dir.FullName,
+                channel+"_20261220_130000_123456.txt"),body,Encoding.Unicode);
+            Write("North",Log("AA-1 10+"));
+            Write("North_Intel",Log("AA-1 10+")+Log("BB-2"));
+            Write("North_Other",Log("CC-3"));
+            using var feeds=new ChannelLogs(dir.FullName,channels,Map);
+            var reports=feeds.Poll(now);
+            Assert.Equal(2,feeds.Ready);
+            Assert.Contains("Missing",feeds.Diagnostics);
+            Assert.Equal(3,reports.Length);
+            var analysis=new IntelAnalysis();
+            foreach(var r in reports) analysis.Add(r);
+            Assert.Equal(2,analysis.Current(now,Options).Length);
+            analysis.Add(new Report("AA-1",now,"clr","",0,true){Channel="North"});
+            Assert.Equal("North_Intel",analysis.Current(now,Options).Single(r=>r.System=="AA-1").Channel);
+            var history=new IntelHistory(dir.FullName);
+            Assert.Equal(2,history.Sync(Map,dir.FullName,channels,now).Bins.Length);
+            Assert.Single(history.Sync(Map,dir.FullName,"North",now).Bins);
+            Assert.Equal(2,history.Sync(Map,dir.FullName,channels,now).Bins.Length);
         }
         finally { dir.Delete(true); }
     }
@@ -104,6 +174,13 @@ public sealed class IntelMonitorTests(ITestOutputHelper output)
         var o=new IntelOptions { Center="Home" };
         var settings=new IntelSettings(o,()=>{},()=>{},_=>{},()=>{});
         var radar=new RadarWindow(o,()=>{},()=>{});
+        var embedded=new RadarPanel(o,()=>{},()=>{},()=>{},()=>{});
+        var host=new Avalonia.Controls.Window { Width=860,Height=570,Content=embedded };
+        host.Show();
+        embedded.Refresh(frame);
+        TestAvalonia.Pump();
+        Assert.True(embedded.Bounds.Width>0);
+        host.Close();
         settings.Show(); radar.Show();
         settings.Refresh(frame); radar.Refresh(frame); TestAvalonia.Pump();
         if (Environment.GetEnvironmentVariable("EVE_INTEL_SDE_ROOT") is {} root)
@@ -212,10 +289,57 @@ public sealed class IntelMonitorTests(ITestOutputHelper output)
             Assert.Equal(border,overlay.Scene.ProgressBorder);
             using var asset=LampAsset.Draw(lamp,new(384,216));
             Assert.True(asset.Bitmap.GetPixel(asset.Bitmap.Width-13,13).R>200);
+            for (int style=0;style<4;style++)
+            {
+                foreach(int phase in new[]{3,2,1,0})
+                {
+                    var mark=new FocusMark(style,phase,25);
+                    overlay.SetFocusMark(mark);
+                    TestAvalonia.Pump();
+                    Assert.Equal(mark,overlay.Scene.Focus);
+                    Assert.Equal(lamp,overlay.Scene.Lamp);
+                    Assert.Equal(border,overlay.Scene.ProgressBorder);
+                    using var focus=FocusAsset.Draw(overlay.Scene,new(384,216));
+                    Assert.NotNull(focus);
+                    if (phase!=0) Assert.Equal(0,focus.Bitmap.GetPixel(372,207).A);
+                    Assert.True(focus.Bitmap.GetPixel(style==1?180:5,5).A>0);
+                    if (phase!=0 && style is 0 or 2) Assert.True(focus.Bitmap.GetPixel(372,181).A>0);
+                    Assert.Equal(phase==0,focus.Bitmap.GetPixel(180,90).A>0);
+                }
+            }
+            overlay.SetFocusMark(null);
+            Assert.Null(overlay.Scene.Focus);
             overlay.SetIntelLamp(null); TestAvalonia.Pump();
             Assert.Equal(border,overlay.Scene.ProgressBorder);
         }
         radar.Close(); settings.Close();
+        var uiDir=Directory.CreateTempSubdirectory("startup-ui-");
+        try
+        {
+            var app=Path.Combine(uiDir.FullName,"New");
+            var old=Path.Combine(uiDir.FullName,"EVE-O Old");
+            Directory.CreateDirectory(app);
+            Directory.CreateDirectory(old);
+            File.WriteAllText(Path.Combine(old,"Intel.settings.json"),"{}");
+            var store=new UserStore(app,uiDir.FullName);
+            var first=new DataWindow(store);
+            first.Opened+=(_,_)=>Avalonia.Threading.Dispatcher.UIThread.Post(()=>
+            {
+                var action=Avalonia.VisualTree.VisualExtensions.GetVisualDescendants(first)
+                    .OfType<Avalonia.Controls.Button>().Single(x=>x.Content?.ToString()=="导入并启动");
+                action.RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Avalonia.Controls.Button.ClickEvent));
+            });
+            var timeout=new Avalonia.Threading.DispatcherTimer { Interval=TimeSpan.FromSeconds(10) };
+            timeout.Tick+=(_,_)=>first.Close();
+            timeout.Start();
+            try { first.Bootstrap(uiDir.FullName,null!); } finally { timeout.Stop(); }
+            Assert.True(File.Exists(Path.Combine(store.Data,"Intel.settings.json")));
+            var manage=new DataWindow(store,()=>{});
+            manage.Show(); TestAvalonia.Pump();
+            Assert.True(manage.IsVisible);
+            manage.Close();
+        }
+        finally { uiDir.Delete(true); }
     }
 
     [Fact]
@@ -255,6 +379,44 @@ public sealed class IntelMonitorTests(ITestOutputHelper output)
         Assert.Empty(analysis.Evaluate("Elsewhere",Map,Now,Options));
         Assert.Single(analysis.Current(Now.AddMinutes(4),Options));
         Assert.Empty(analysis.Current(Now.AddMinutes(9),Options));
+    }
+
+    [Fact]
+    public void LocalLocationsWithoutCombatStatistics()
+    {
+        if (Environment.GetEnvironmentVariable("EVE_INTEL_SDE_ROOT") is not {} root) return;
+        var map=GateMap.Load(IntelWorker.StaticFile(root));
+        var dir=Directory.CreateTempSubdirectory("local-location-");
+        try
+        {
+            var reader=new LocalPositionReader();
+            var now=DateTimeOffset.UtcNow;
+            var start=now.AddMinutes(-1);
+            Pilot[] Fresh()=>new[]{"One","Two","Three","Four"}.Select(n=>new Pilot(n,"",false){SessionStart=start}).ToArray();
+            string Line(string text,int seconds=0)=>$"[ {now.AddSeconds(seconds).UtcDateTime:yyyy.MM.dd HH:mm:ss} ] {text}\r\n";
+            string Write(string file,string pilot,string body)
+            {
+                var path=Path.Combine(dir.FullName,file+".txt");
+                File.WriteAllText(path,$"Channel Name: Local\r\nListener: {pilot}\r\n"+body,Encoding.Unicode);
+                return path;
+            }
+            var first=Write("Local_1","One",Line("EVE System > Channel changed to Local : Jita"));
+            Write("本地_2","Two",Line("EVE系统 > 频道更换为本地： Perimeter"));
+            Write("Local_3","Three",Line("EVE System > Channel changed to Local : Jita",-120)+Line("Someone > Channel changed to Local : Jita"));
+            var pilots=Fresh();
+            reader.Fill(pilots,dir.FullName,map,now);
+            Assert.Equal("Jita",pilots[0].System);
+            Assert.Equal("Perimeter",pilots[1].System);
+            Assert.Empty(pilots[2].System);
+            Assert.Contains("换区",pilots[2].LocationHint);
+            Assert.Contains("匹配",pilots[3].LocationHint);
+            File.AppendAllText(first,Line("EVE System > Channel changed to Local : Amarr",1),Encoding.Unicode);
+            pilots=Fresh();
+            reader.Fill(pilots,dir.FullName,map,now.AddSeconds(2));
+            Assert.Equal("Amarr",pilots[0].System);
+            Assert.Equal("Perimeter",pilots[1].System);
+        }
+        finally { dir.Delete(true); }
     }
 
     [Fact]

@@ -1,5 +1,6 @@
 namespace EveOPreview.Preview;
 
+public sealed record FocusMark(int Style, int Phase, int Dim);
 public sealed record IntelLamp(int Level, int Jumps, int Trend, int Size, int OffsetX, int OffsetY,
     bool Glow, bool ShowJumps, bool ShowTrend, bool Pulse);
 
@@ -129,6 +130,7 @@ public sealed record OverlayScene
     public OverlayBorder? ActiveBorder { get; init; }
     /// <summary>Persistent activity border drawn above the image and below active selection.</summary>
     public OverlayBorder? ProgressBorder { get; init; }
+    public FocusMark? Focus { get; init; }
     public IntelLamp? Lamp { get; init; }
 }
 

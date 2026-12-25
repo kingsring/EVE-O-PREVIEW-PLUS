@@ -45,7 +45,7 @@ internal sealed class IntelSettings : Window
         _status.Foreground=Look.Ink(f.Healthy?"#66DFDB":"#F6C76F");
         _diagnostics.Text=f.Diagnostics;
         _pilots.Text = f.Pilots.Length==0 ? "等待角色窗口" : string.Join("\n",f.Pilots.Select(p=>
-            p.Name+"   ·   "+(p.Active?"刷怪":"非绿框")+"   ·   "+(p.System==""?"未知位置":p.System)+
+            p.Name+"   ·   "+(p.Active?"刷怪":"非绿框")+"   ·   "+(p.System==""?"未知位置 · "+p.LocationHint:p.System)+
             (f.Threats.GetValueOrDefault(p.System)?.FirstOrDefault() is {} t ? $"   →   {t.Report.System}   {t.Jumps} 跳":"")));
     }
 
@@ -74,12 +74,12 @@ internal sealed class IntelSettings : Window
         panel.Children.Add(Look.Label("星系情报预警",24));
         panel.Children.Add(_status);
         panel.Children.Add(new Border { Background=Look.Ink("#152536"),Padding=new Thickness(12,10),
-            CornerRadius=new CornerRadius(6),Child=_diagnostics });
+            CornerRadius=new CornerRadius(6),Child=new ScrollViewer { Content=_diagnostics, MaxHeight=210 } });
         panel.Children.Add(new ScrollViewer { Content=_pilots,MaxHeight=112 });
-        panel.Children.Add(Look.Row(Toggle("启用频道监控",o.Enabled,v=>o.Enabled=v),Look.Label("频道名称")));
-        var channel = new TextBox { Text=o.Channel,Watermark="输入游戏内预警频道名称" };
+        panel.Children.Add(Look.Row(Toggle("启用频道监控",o.Enabled,v=>o.Enabled=v),Look.Label("预警频道 · 每行一个，自动去重")));
+        var channel = new TextBox { Text=o.Channel,AcceptsReturn=true,MinHeight=88,MaxHeight=180,Watermark="输入频道全名，按回车添加下一个频道" };
         panel.Children.Add(channel);
-        panel.Children.Add(Look.Label("仅分析本地聊天记录。位置依赖战斗日志，请先开启日志功能。未收到情报不代表安全。",13,"#A8BACD"));
+        panel.Children.Add(Look.Label("仅分析本地聊天记录。定位需要开启游戏内本地频道聊天日志，可独立于战斗统计使用。未收到情报不代表安全。",13,"#A8BACD"));
         Section("右下角预警灯");
         panel.Children.Add(Look.Row(Enumerable.Range(0,6).Select(i=>(Control)new Border { Margin=new Thickness(0,0,12,0),
             Child=Look.Label(new[]{"● 待命","● 外围","● 3 跳","● 2 跳","● 相邻","● 本地"}[i],14,Look.Signal(i)) }).ToArray()));
@@ -89,7 +89,7 @@ internal sealed class IntelSettings : Window
             Number("下边距 px",o.OffsetY,0,200,v=>o.OffsetY=v),Number("预警范围 / 跳",o.Radius,3,12,v=>o.Radius=v)));
         Section("语音与时效");
         panel.Children.Add(Look.Row(Toggle("语音提醒",o.Voice,v=>o.Voice=v),Toggle("仅绿框角色播报",o.OnlyActive,v=>o.OnlyActive=v),
-            Toggle("播报清场",o.ClearVoice,v=>o.ClearVoice=v),Look.Button("试听",test)));
+            Toggle("播报离开星系",o.ClearVoice,v=>o.ClearVoice=v),Look.Button("试听",test)));
         panel.Children.Add(Look.Row(Number("音量 %",o.Volume,0,100,v=>o.Volume=v),Number("重复秒数 · 0 关闭",o.Cooldown,0,600,v=>o.Cooldown=v),
             Number("轨迹保留秒数",o.TrackSeconds,30,900,v=>o.TrackSeconds=v)));
         panel.Children.Add(Look.Row(Number("普通情报 / 秒",o.Ttl,15,900,v=>o.Ttl=v),Number("5+ 舰队 / 秒",o.FleetTtl,15,900,v=>o.FleetTtl=v),
@@ -98,18 +98,18 @@ internal sealed class IntelSettings : Window
         panel.Children.Add(Look.Label("模拟会临时替代真实灯光、语音和地图。45 秒后或关闭设置时恢复，频道仍在后台接收。",13,"#F6C76F"));
         var row = new WrapPanel();
         foreach (var (title,cmd) in new[]{("5 跳","5"),("3 跳","3"),("2 跳","2"),("1 跳","1"),("本地","0"),("10+","fleet"),
-            ("逐步靠近","approach"),("逐步远离","retreat"),("清场","clear"),("退出模拟","stop")})
+            ("逐步靠近","approach"),("逐步远离","retreat"),("离开星系","clear"),("退出模拟","stop")})
             row.Children.Add(Look.Button(title,()=>simulate(cmd),cmd=="stop"));
         panel.Children.Add(row);
         void Apply()
         {
-            var name = channel.Text?.Trim();
-            if (string.IsNullOrWhiteSpace(name) || name.IndexOfAny(System.IO.Path.GetInvalidFileNameChars())>=0)
-            { _notice.Text="请填写有效频道名"; return; }
-            o.Channel=name;
+            var names=ChannelLogs.Names(channel.Text);
+            if (names.Length==0 || names.Any(n=>n.IndexOfAny(System.IO.Path.GetInvalidFileNameChars())>=0))
+            { _notice.Text="请填写有效频道名，每行一个"; return; }
+            channel.Text=o.Channel=string.Join(Environment.NewLine,names);
             foreach (var apply in changes) apply();
             save();
-            _notice.Text="已应用";
+            _notice.Text=$"已应用 · {names.Length} 个频道";
         }
         var footer = new Border { Padding=new Thickness(20,12),Background=Look.Ink("#152536"),
             Child=Look.Row(Look.Button("应用设置",Apply,true),Look.Button("打开星系雷达",radar),_notice) };

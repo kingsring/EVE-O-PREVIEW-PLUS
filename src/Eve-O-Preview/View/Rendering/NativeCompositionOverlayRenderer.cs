@@ -28,6 +28,9 @@ public sealed class NativeCompositionOverlayRenderer : IOverlayRenderer
     private nint _progressRoot, _progressEffect;
     private Surface _progressSurface, _lampSurface;
     private nint _lampVisual;
+    private Surface _focusSurface;
+    private nint _focusVisual;
+    private long _focusPixels;
     private long _lampPixels;
     private nint _progressTop, _progressBottom, _progressLeft, _progressRight;
     private uint? _progressColor;
@@ -113,6 +116,8 @@ public sealed class NativeCompositionOverlayRenderer : IOverlayRenderer
             AddVisual(_alertVisual, _rightVisual);
             AddVisual(_alertClipVisual, _alertVisual);
             // Damage tint and alerts are behind text so names/stats remain legible.
+            _focusVisual = CreateVisual(_device.Composition);
+            AddVisual(_root, _focusVisual);
             AddVisual(_root, _damageVisual);
             AddVisual(_root, _alertClipVisual);
             AddVisual(_root, _sceneVisual);
@@ -165,6 +170,7 @@ public sealed class NativeCompositionOverlayRenderer : IOverlayRenderer
         UpdateAlertGeometry();
         UpdateBorder();
         UpdateProgressBorder();
+        if (_scene.Focus != null) UpdateFocus();
         if (_scene.Lamp != null) UpdateLamp();
         UpdateDamageTint();
         UploadScene(titleChanged: true, statsChanged: true);
@@ -191,6 +197,7 @@ public sealed class NativeCompositionOverlayRenderer : IOverlayRenderer
         bool borderChanged = _scene.ActiveBorder != scene.ActiveBorder;
         bool progressChanged = _scene.ProgressBorder != scene.ProgressBorder;
         bool damageChanged = _scene.DamageTint != scene.DamageTint;
+        bool focusChanged = FocusAsset.Changed(_scene, scene);
         bool lampChanged = _scene.Lamp != scene.Lamp;
         _scene = scene;
         if (_size.Width == 0) return;
@@ -198,6 +205,7 @@ public sealed class NativeCompositionOverlayRenderer : IOverlayRenderer
         if (alertBoundsChanged) UpdateAlertGeometry();
         if (borderChanged) UpdateBorder();
         if (progressChanged) UpdateProgressBorder();
+        if (focusChanged) UpdateFocus();
         if (lampChanged) UpdateLamp();
         if (damageChanged) UpdateDamageTint();
         UpdateDamageIntensity();
@@ -381,6 +389,12 @@ public sealed class NativeCompositionOverlayRenderer : IOverlayRenderer
         NativeCompositionInterop.SetOpacity(_borderEffect, 1);
     }
 
+    private void UpdateFocus()
+    {
+        using var asset = FocusAsset.Draw(_scene, _size);
+        UpdateAsset(ref _focusSurface, _focusVisual, asset, ref _focusPixels);
+    }
+
     private void UpdateLamp()
     {
         using var asset = LampAsset.Draw(_scene.Lamp, _size);
@@ -492,7 +506,7 @@ public sealed class NativeCompositionOverlayRenderer : IOverlayRenderer
         left.MarkerColor == right.MarkerColor;
     private static bool SceneEquals(OverlayScene left, OverlayScene right) =>
         ReferenceEquals(left, right) || TitleEquals(left, right) &&
-        left.Lamp == right.Lamp && left.AlertBounds == right.AlertBounds && left.ActiveBorder == right.ActiveBorder && left.ProgressBorder == right.ProgressBorder && left.DamageTint == right.DamageTint && left.StatsStyle == right.StatsStyle &&
+        left.Focus == right.Focus && left.Lamp == right.Lamp && left.AlertBounds == right.AlertBounds && left.ActiveBorder == right.ActiveBorder && left.ProgressBorder == right.ProgressBorder && left.DamageTint == right.DamageTint && left.StatsStyle == right.StatsStyle &&
         left.DamageFlashIntensity == right.DamageFlashIntensity &&
         (ReferenceEquals(left.Stats, right.Stats) || left.Stats.SequenceEqual(right.Stats));
 
@@ -526,6 +540,7 @@ public sealed class NativeCompositionOverlayRenderer : IOverlayRenderer
             Release(ref _rootEffect); Release(ref _alertEffect); Release(ref _target);
             ReleaseSurface(ref _borderSurface); Release(ref _borderTop); Release(ref _borderBottom);
             Release(ref _borderLeft); Release(ref _borderRight); Release(ref _borderRoot); Release(ref _borderEffect);
+        ReleaseSurface(ref _focusSurface); Release(ref _focusVisual);
         ReleaseSurface(ref _lampSurface); Release(ref _lampVisual);
         ReleaseSurface(ref _progressSurface); Release(ref _progressTop); Release(ref _progressBottom);
             Release(ref _progressLeft); Release(ref _progressRight); Release(ref _progressRoot); Release(ref _progressEffect);

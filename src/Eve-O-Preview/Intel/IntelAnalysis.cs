@@ -7,12 +7,12 @@ namespace EveOPreview.Intel;
 public sealed class IntelAnalysis
 {
     private readonly List<Report> _history = [];
-    private readonly Dictionary<string,DateTimeOffset> _cleared = new();
+    private readonly Dictionary<(string,string),DateTimeOffset> _cleared = new();
     public void Add(Report report)
     {
         if (report.Clear)
         {
-            if (report.At > _cleared.GetValueOrDefault(report.System)) _cleared[report.System] = report.At;
+            if (report.At > _cleared.GetValueOrDefault((report.Channel,report.System))) _cleared[(report.Channel,report.System)] = report.At;
             return;
         }
         if (!_history.Contains(report)) _history.Add(report);
@@ -24,13 +24,29 @@ public sealed class IntelAnalysis
     private static string Key(Report r) => !string.IsNullOrEmpty(r.Target) ? r.Target.ToUpperInvariant() :
         r.Count >= 5 ? "#" + r.Count + ":" + r.Text.Replace(r.System,"",StringComparison.OrdinalIgnoreCase).Trim('*',' ') : "";
 
+    private static (string,string) Identity(Report r) =>
+        string.IsNullOrEmpty(r.Target) ? (r.System,Key(r)) : ("",Key(r));
+
+    public Report[] Departed { get; private set; } = [];
+
     public Report[] Current(DateTimeOffset now,IntelOptions o)
     {
+        // Keep the last sighting for route inference even after a local CLR.
         _history.RemoveAll(r => (now-r.At).TotalSeconds > Math.Max(o.TrackSeconds,Lifetime(r,o)));
-        return _history.Where(r=>(now-r.At).TotalSeconds <= Lifetime(r,o))
-            .OrderByDescending(r=>r.At)
-            .DistinctBy(r=>string.IsNullOrEmpty(r.Target) ? (r.System,Key(r)) : ("",Key(r)))
-            .Where(r=>r.At > _cleared.GetValueOrDefault(r.System)).ToArray();
+        var active=new List<Report>();
+        var departed=new List<Report>();
+        foreach (var group in _history.OrderByDescending(r=>r.At).ThenByDescending(r=>r.Count).GroupBy(Identity))
+        {
+            var latest=group.First();
+            var current=group.TakeWhile(r=>r.System==latest.System).FirstOrDefault(r=>
+                (now-r.At).TotalSeconds<=Lifetime(r,o) && r.At>_cleared.GetValueOrDefault((r.Channel,r.System)));
+            if (current!=null) active.Add(current);
+            else if (_cleared.TryGetValue((latest.Channel,latest.System),out var left) &&
+                left>=latest.At && (now-left).TotalSeconds<=o.TrackSeconds)
+                departed.Add(latest with { At=left });
+        }
+        Departed=departed.OrderByDescending(r=>r.At).ToArray();
+        return active.OrderByDescending(r=>r.At).ToArray();
     }
 
     public Threat[] Evaluate(string system,GateMap map,DateTimeOffset now,IntelOptions options,bool constellation=false,int region=0)

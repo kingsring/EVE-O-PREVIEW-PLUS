@@ -61,6 +61,7 @@ internal sealed class FloatingRadar : IDisposable
 
     private bool _inside;
     private HourHeat _heat;
+    private Report[] _departed=[];
     private Threat[] _reports=[];
     private int _scrollTicks;
     private PointF _cursor=new(-1,-1);
@@ -71,7 +72,7 @@ internal sealed class FloatingRadar : IDisposable
         if(Handle==0) return;
         var cursor=Point.Round(_cursor);
         var name=_hover;
-        if(!_alerts.ContainsKey(name)) { Details?.Close(); return; }
+        if(!_alerts.ContainsKey(name) && !_departed.Any(r=>r.System==name)) { Details?.Close(); return; }
         _scrollTicks=0;
         var stack=new Avalonia.Controls.StackPanel { Spacing=9,Margin=new Avalonia.Thickness(15) };
         void Add(string text,string color="#DAE9F8",int size=14)
@@ -82,15 +83,20 @@ internal sealed class FloatingRadar : IDisposable
             stack.Children.Add(label);
         }
         Add((_simulation?"模拟 · ":"")+name+"   ·   "+(_jumps[name]==int.MaxValue?"无星门路线":_jumps[name]+" 跳"),"#FF987B",18);
-        Add($"实时敌情   {DateTime.Now:HH:mm:ss}    ·    本机时间","#A7BED3",12);
+        Add($"情报详情   {DateTime.Now:HH:mm:ss}    ·    本机时间","#A7BED3",12);
         foreach(var t in _reports.Where(t=>t.Report.System==name).OrderByDescending(t=>t.Report.At))
         {
             var r=t.Report;
             Add($"{r.At.LocalDateTime:MM-dd HH:mm:ss}    ·    "+(r.Count>0?$"{r.Count}+ 人":"人数未知")+
                 (t.Trend==1?"    ·    正在接近":""),"#FFBF77");
             if(!string.IsNullOrEmpty(r.Target)) Add("目标   "+r.Target);
-            Add(r.Text);
+            Add(r.Display);
             if(t.Trail?.Length>1) Add(string.Join(" → ",t.Trail),"#79DACA",13);
+        }
+        foreach(var r in _departed.Where(r=>r.System==name))
+        {
+            Add($"{r.At.LocalDateTime:HH:mm:ss}   已离开该星系 · 去向待确认","#FFC16D");
+            Add("上次报告   "+r.Display);
         }
         if(Details!=null)
         {
@@ -123,9 +129,10 @@ internal sealed class FloatingRadar : IDisposable
         IReadOnlyDictionary<string,int> jumps,Threat[] threats,HourHeat heat=null)
     {
         _reports=threats;
-        var signature=key+"|"+center+"|"+frame.Healthy+"|"+frame.Simulation+"|"+
+        _departed=frame.Departed.Where(r=>layout.ContainsKey(r.System)).ToArray();
+        var signature=string.Join('|',_departed.Select(r=>r.System+r.At.Ticks+r.Display))+key+"|"+center+"|"+frame.Healthy+"|"+frame.Simulation+"|"+
             string.Join(',',frame.Pilots.Select(p=>p.System))+"|"+
-            string.Join(';',threats.Select(t=>$"{t.Report.System}/{t.Jumps}/{t.Level}/{t.Trend}/{t.Report.Count}/{t.Report.At.Ticks}/{t.Report.Text}/{t.Report.Target}/{string.Join(",",t.Trail)}"));
+            string.Join(';',threats.Select(t=>$"{t.Report.System}/{t.Jumps}/{t.Level}/{t.Trend}/{t.Report.Count}/{t.Report.At.Ticks}/{t.Report.Display}/{t.Report.Target}/{string.Join(",",t.Trail)}"));
         if((_signature==signature && _heat==heat) || layout.Count==0) return;
         _heat=heat;
         _healthy=frame.Healthy; _simulation=frame.Simulation; _center=center; _jumps=jumps;
@@ -185,7 +192,7 @@ internal sealed class FloatingRadar : IDisposable
     internal void Fault()
     {
         if (Handle==0 || !_healthy) return;
-        _signature=null; _healthy=false; _alerts.Clear(); Details?.Close(); Present();
+        _signature=null; _healthy=false; _departed=[]; _alerts.Clear(); Details?.Close(); Present();
     }
 
     internal Bitmap Draw()
@@ -223,6 +230,10 @@ internal sealed class FloatingRadar : IDisposable
         using var numberFont=new Font("Segoe UI",11,FontStyle.Bold,GraphicsUnit.Pixel);
         using var center=new StringFormat { Alignment=StringAlignment.Center,LineAlignment=StringAlignment.Center };
         var used=new List<RectangleF>();
+        using var pending=new Pen(Color.FromArgb(255,193,109),1.6f) { DashStyle=DashStyle.Dash };
+        foreach(var r in _departed.DistinctBy(r=>r.System))
+            if(!_alerts.ContainsKey(r.System) && _points.TryGetValue(r.System,out var last))
+                g.DrawEllipse(pending,last.X-7,last.Y-7,14,14);
         var sorted=_alerts.Values.OrderBy(t=>t.Jumps).ThenByDescending(t=>t.Level).ToArray();
         foreach(var t in sorted)
         {
@@ -252,6 +263,7 @@ internal sealed class FloatingRadar : IDisposable
             int d=_jumps[_hover];
             badge+=_hover+"   ·   "+(d==int.MaxValue?"无星门路线":d+" 跳");
             if(_alerts.ContainsKey(_hover)) { signal=Color.Orange; badge+="   敌情"; }
+            else if(_departed.Any(r=>r.System==_hover)) { signal=Color.Orange; badge+="  已离开"; }
             string info="暂无当前时段样本";
             if(_heat?.Rows.TryGetValue(_hover,out var risk)==true)
                 info=$"{_heat.Hour:00}时  "+(risk.Ranked?$"安全 {risk.Score:F1}   报敌 {risk.Rate:P1}":"样本不足，暂不评分");
@@ -269,6 +281,7 @@ internal sealed class FloatingRadar : IDisposable
             badge+=t.Jumps==int.MaxValue?"无星门路线":(t.Trend==1?"↓  ":"")+t.Jumps+" 跳";
             if(sorted.Length>1) badge+="   ·   "+sorted.Length+" 处";
         }
+        else if(_departed.Length>0) { badge+="去向待确认"; signal=Color.Orange; }
         if(badge.Length>0)
         {
             float width=Math.Min(w-2,g.MeasureString(badge,font).Width+16);

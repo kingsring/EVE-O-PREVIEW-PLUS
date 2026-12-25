@@ -73,6 +73,7 @@ public sealed class ApplicationPreferences
         const string fileName = "EVE-O Preview.settings.json";
         string preferred = Path.GetDirectoryName(Path.GetFullPath(profileRootDirectory));
         string fallback = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Eve-O Preview");
+        if (UserStore.Current?.Data==preferred) return Path.Combine(preferred,fileName);
         if (CanWriteDirectory(preferred)) return Path.Combine(preferred, fileName);
         return Path.Combine(fallback, fileName);
     }

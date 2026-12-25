@@ -72,7 +72,7 @@ internal sealed class HistoryWindow : Window
     internal void Error(string status)=>_status.Text=status;
     internal void Update(HistorySnapshot data,string center)
     {
-        _status.Text=$"{data.Channel}   ·   {data.Files} 份日志   ·   {data.Updated.LocalDateTime:MM-dd HH:mm} 更新"+
+        _status.Text=$"{ChannelLogs.Names(data.Channel).Length} 个频道   ·   {data.Files} 份日志   ·   {data.Updated.LocalDateTime:MM-dd HH:mm} 更新"+
             (data.Skipped>0?$"   ·   {data.Skipped} 份暂不可读":"")+"   ·   频道报告频率，非实际遇敌概率";
         if (_center==center && _data?.Bins==data.Bins && _data.Updated.ToUnixTimeSeconds()/900==data.Updated.ToUnixTimeSeconds()/900) return;
         if (_center!=center)

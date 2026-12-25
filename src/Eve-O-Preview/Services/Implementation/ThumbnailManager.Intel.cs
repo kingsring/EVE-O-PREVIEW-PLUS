@@ -25,7 +25,7 @@ sealed partial class ThumbnailManager
             if (process?.IsEveClient != true) continue;
             var name = view.Title[6..];
             live.Add(process.ProcessId);
-            if (!_sessionStarts.TryGetValue(process.ProcessId, out var start))
+            if (!_sessionStarts.TryGetValue(process.ProcessId, out var start) || start == DateTimeOffset.MaxValue)
             {
                 try
                 {
@@ -37,7 +37,7 @@ sealed partial class ThumbnailManager
             }
             string system = _combatLogs?.ReadLogSettings().Enabled == true
                 ? _combatLogs.CurrentSystems.ObservedSince(name, start) : "";
-            result.Add((view, new Pilot(name, system, view.GreenFrame)));
+            result.Add((view, new Pilot(name, system, view.GreenFrame) { SessionStart=start }));
         }
         foreach (int id in _sessionStarts.Keys.Where(id => !live.Contains(id)).ToArray()) _sessionStarts.Remove(id);
         return result.ToArray();

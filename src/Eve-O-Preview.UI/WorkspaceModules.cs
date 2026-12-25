@@ -25,5 +25,5 @@ public interface IWorkspaceLiveModule
 public static class WorkspaceModules
 {
     // Planned modules intentionally have no credential, network or simulated data operations.
-    public static IReadOnlyList<string> ReservedIds { get; } = new[] { "Characters", "Dps" };
+    public static IReadOnlyList<string> ReservedIds { get; } = new[] { "Characters", "Dps", "Intel" };
 }

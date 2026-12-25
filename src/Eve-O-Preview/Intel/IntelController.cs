@@ -27,6 +27,24 @@ internal sealed class IntelController : IDisposable
     private string _historySource="";
     private IntelSettings _settings;
     private RadarWindow _radar;
+    private RadarPanel _embedded;
+
+    internal Control Workspace(Action focus, Action data)
+    {
+        var panel=new RadarPanel(_options,Save,Settings,History,ToggleFloating) { Height=570 };
+        panel.AttachedToVisualTree+=(_,_)=>{
+            _embedded=panel;
+            _nextImport=default;
+            _timer.Start();
+            Tick();
+        };
+        panel.DetachedFromVisualTree+=(_,_)=>{ if(_embedded==panel) _embedded=null; };
+        var actions=Look.Row(Look.Button("独立雷达",()=>Radar(),true),
+            Look.Button("频道与预警",Settings),Look.Button("安全分析",History),
+            Look.Button("活动窗口标识",focus));
+        if(data!=null) actions.Children.Add(Look.Button("数据管理与更新",data));
+        return new StackPanel { Spacing=10,Children={actions,panel} };
+    }
     private string _lastPilot="";
     private bool _pulse;
     private bool _busy, _disposed, _connected;
@@ -105,7 +123,7 @@ internal sealed class IntelController : IDisposable
             _analysis?.Error("请先在预警设置填写频道名称");
             return;
         }
-        if(_importing || (!_options.Enabled && _analysis==null && _radar==null)) return;
+        if(_importing || (!_options.Enabled && _analysis==null && _radar==null && _embedded==null)) return;
         var map=frame.Map;
         var pilots=frame.Pilots.Where(p=>map.RegionOf(p.System)>0 && p.Name!="模拟");
         var center=frame.Simulation ? "" : _options.ResolveCenter(map,frame.Pilots);
@@ -124,7 +142,7 @@ internal sealed class IntelController : IDisposable
             if(_disposed || _options.Channel!=channel) return;
             if(region==0) { _analysis?.Unknown(); return; }
             _analysis?.Update(snapshot,center);
-            if(_radar!=null)
+            if(_radar!=null || _embedded!=null)
             {
                 var heat=await Task.Run(()=>HourHeat.Build(snapshot,region));
                 if(!_disposed && _options.Channel==channel) { _heat=heat; _heatKey=source; }
@@ -185,7 +203,7 @@ internal sealed class IntelController : IDisposable
         try
         {
             if (_demo.Length>0 && DateTimeOffset.UtcNow-_demoStart > TimeSpan.FromSeconds(45)) _demo = "";
-            if (!_options.Enabled && _demo == "" && _settings == null && _radar == null && _analysis == null)
+            if (!_options.Enabled && _demo == "" && _settings == null && _radar == null && _analysis == null && _embedded == null)
             {
                 Clear();
                 if (_connected) _worker.Disconnect();
@@ -233,13 +251,18 @@ internal sealed class IntelController : IDisposable
                     Math.Clamp(_options.OffsetX,0,Math.Max(0,width-size-2)),
                     Math.Clamp(_options.OffsetY,0,Math.Max(0,view.ClientSize.Height-size-2)),
                     _options.Glow,width>=200 && _options.ShowJumps,width>=240 && _options.ShowTrend,pulse);
-                string hint = frame.Status+"\n"+pilot.Name+" · "+(pilot.System.Length>0 ? pilot.System : "位置未知");
-                if (threat != null) hint += $"\n{threat.Report.System} · {threat.Jumps} 跳 · {threat.Report.At.LocalDateTime:HH:mm:ss}\n{threat.Report.Text}";
+                string hint = frame.Status+"\n"+pilot.Name+" · "+(pilot.System.Length>0 ? pilot.System : "位置未知 · "+pilot.LocationHint);
+                if (threat != null) hint += $"\n{threat.Report.System} · {threat.Jumps} 跳 · {threat.Report.At.LocalDateTime:HH:mm:ss}\n{threat.Report.Display}";
                 else if (level==0) hint += "\n附近暂无有效报告";
                 view.SetIntel(lamp,hint+"\nCtrl + 单击打开雷达",()=>Radar(pilot.Name));
             }
             foreach (var old in stale) { old.SetIntel(null,null,null); _lit.Remove(old); }
             _settings?.Refresh(frame);
+            if(_embedded!=null)
+            {
+                _embedded.Heat=!frame.Simulation && _heatKey==_historySource && _heat?.Hour==DateTime.Now.Hour ? _heat:null;
+                _embedded.Refresh(frame);
+            }
             if(_radar!=null)
             {
                 _radar.Heat=!frame.Simulation && _heatKey==_historySource && _heat?.Hour==DateTime.Now.Hour ? _heat:null;
@@ -258,6 +281,7 @@ internal sealed class IntelController : IDisposable
                 if (_options.Enabled) { _lit.Add(view); view.SetIntel(new(-1,0,0,16,8,8,false,false,false,false),error,Settings); }
             _analysis?.Error(error);
             _settings?.Error(error);
+            _embedded?.Error(error);
             _radar?.Error(error);
         }
         finally

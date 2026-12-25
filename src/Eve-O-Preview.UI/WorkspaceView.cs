@@ -293,6 +293,8 @@ public sealed partial class WorkspaceView : UserControl, IDisposable
         {
             nav.Children.Add(Text("WORKSPACE", 9, _theme.Muted, true, margin: new Thickness(12, 0, 0, 10)));
             AddNav(nav, "Overview", "Overview", "overview");
+            if (_modules.FirstOrDefault(m => m.Id == "Intel") is {} intel)
+                AddNav(nav,intel.Id,intel.Title,"chart");
             AddNav(nav, "Clients", "Clients", "clients");
             AddNav(nav, "Previews", "Previews & layout", "preview");
             if (_modules.FirstOrDefault(module => module.Id == "Dps") is { } augments)
@@ -302,7 +304,7 @@ public sealed partial class WorkspaceView : UserControl, IDisposable
             nav.Children.Add(Text("PERSONALIZE", 9, _theme.Muted, true, margin: new Thickness(12, 23, 0, 8)));
             AddNav(nav, "Appearance", "Appearance", "theme");
         }
-        foreach (var module in _modules.Where(m => !_navigation.ContainsKey(m.Id))) AddNav(nav, module.Id, module.Title, "overview");
+        foreach (var module in _modules.Where(m => !_navigation.ContainsKey(m.Id) && (!_theme.Legacy || m.Id!="Intel"))) AddNav(nav, module.Id, module.Title, "overview");
         dock.Children.Add(new ScrollViewer { Content = nav, HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled });
         return new Border { Background = B(_theme.Sidebar), BorderBrush = B(_theme.Border), BorderThickness = new Thickness(0, 0, 1, 0), Child = dock };
     }

@@ -23,9 +23,12 @@ internal sealed class IntelHistory(string root)
 
     internal HistorySnapshot Sync(GateMap map,string directory,string channel,DateTimeOffset now)
     {
-        if (string.IsNullOrWhiteSpace(channel) || channel.IndexOfAny(Path.GetInvalidFileNameChars())>=0)
+        var names=ChannelLogs.Names(channel);
+        if (names.Length==0 || names.Any(n=>n.IndexOfAny(Path.GetInvalidFileNameChars())>=0))
             throw new ArgumentException("频道名无效");
-        var files=new DirectoryInfo(directory).EnumerateFiles(channel+"_*.txt").ToArray();
+        var selected=names.ToHashSet(StringComparer.OrdinalIgnoreCase);
+        var files=new DirectoryInfo(directory).EnumerateFiles("*.txt")
+            .Where(f=>selected.Contains(ChannelLogs.NameOf(f.Name))).ToArray();
         bool reload=_last==null || _last.Map!=map || _last.Channel!=channel;
         if (reload) _known.Clear();
         var changed=files.Where(f=>!_known.TryGetValue(f.FullName,out var old)||old!=(f.Length,f.LastWriteTimeUtc)).ToArray();
@@ -49,14 +52,19 @@ internal sealed class IntelHistory(string root)
         {
             try
             {
-                Import(db,map,channel,file.FullName,now);
+                Import(db,map,ChannelLogs.NameOf(file.Name),file.FullName,now);
                 _known[file.FullName]=(file.Length,file.LastWriteTimeUtc);
             }
             catch(Exception e) when(e is IOException or UnauthorizedAccessException)
             { skipped++; }
         }
-        cmd.CommandText="SELECT slot,system,enemy,fleet FROM bins WHERE channel=$c ORDER BY slot";
-        cmd.Parameters.AddWithValue("$c",channel);
+        cmd.CommandText="CREATE TEMP TABLE IF NOT EXISTS selected_channels(name TEXT COLLATE NOCASE PRIMARY KEY); DELETE FROM selected_channels;";
+        cmd.ExecuteNonQuery();
+        cmd.CommandText="INSERT OR IGNORE INTO selected_channels VALUES($c)";
+        var parameter=cmd.Parameters.Add("$c",SqliteType.Text);
+        foreach(var name in names) { parameter.Value=name; cmd.ExecuteNonQuery(); }
+        cmd.Parameters.Clear();
+        cmd.CommandText="SELECT slot,system,MAX(enemy),MAX(fleet) FROM bins WHERE channel IN (SELECT name FROM selected_channels) GROUP BY slot,system ORDER BY slot";
         using var reader=cmd.ExecuteReader();
         var rows=new List<IntelBin>();
         while(reader.Read()) rows.Add(new(reader.GetInt64(0),reader.GetString(1),reader.GetBoolean(2),reader.GetBoolean(3)));

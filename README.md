@@ -1,18 +1,53 @@
-# EVE-O Preview Plus
+# EVE-O Preview Plus 1.0.0
 
 **Windows x64 多开窗口预览、星系雷达与频道预警**
 
-[下载最新发行版](https://github.com/kingsring/EVE-O-PREVIEW-PLUS/releases/latest) · [星系情报详细指南](src/docs/ai/intel-monitor.md) · [English guide](#english-guide) · [反馈问题](https://github.com/kingsring/EVE-O-PREVIEW-PLUS/issues)
+[查看已发布版本](https://github.com/kingsring/EVE-O-PREVIEW-PLUS/releases/latest) · [星系情报详细指南](src/docs/ai/intel-monitor.md) · [English guide](GUIDE.md) · [反馈问题](https://github.com/kingsring/EVE-O-PREVIEW-PLUS/issues)
 
 把多个 EVE 客户端排成实时预览，点击缩略图或用快捷键切换角色。开启情报监控后，程序从本机聊天日志读取频道报告，按普通星门跳数计算距离。预览框右下角的预警灯独立显示威胁，不改变绿色刷怪、红色暂停的边框状态。
 
+## 这个版本增加了什么
+
+本项目基于 [EveOPlus/eve-o-preview](https://github.com/EveOPlus/eve-o-preview) 二次开发，沿用上游的多开预览、角色切换和布局功能。从 **1.0.0** 起，本仓库独立编号。下表适用于当前源码，下载时请核对发布页版本。旧版 10.x 发行包可能缺少这些入口。
+
+打开深色或浅色工作区，在左侧选择 **星系雷达 · Radar**。星图直接显示在工作区里，托盘右键菜单也可以继续使用。经典界面用户可切换主题或使用托盘。
+
+| 工作区入口 | 使用场景 |
+| --- | --- |
+| 频道与预警 | 每行添加一个联盟频道，检查哪些日志已就绪，测试语音和跳数预警。 |
+| 星图、独立雷达、悬浮模式 | 跟随角色，切换跳数、星座或星域。悬停查看报告，点击穿透的小地图适合战斗时观察。 |
+| 安全分析 | 对比角色所在星域同一时段的历史报敌率，结合实时情报挑选路线。 |
+| 活动窗口标识 | 青蓝色四角标记当前角色，与绿色刷怪、红色暂停和右下角预警灯同时显示。 |
+| 数据管理与更新 | 迁移角色布局、备份预警设置和历史库、检查本仓库的版本更新。 |
+
+## 从旧版升级
+
+1. **先完全退出旧版，保留原文件夹。** 将新发行包解压到新的可写目录。第一次启动时，如果程序旁边已有旧设置，将自动复制。否则选中最近使用的旧版本或点击 **手动选择旧目录**，选择包含 Profiles 和 logs 的文件夹，点击 **导入并启动**。没有旧数据的用户可选 **全新开始**。
+2. 在工作区 **星系雷达 · Radar → 数据管理与更新** 中点击 **打开当前数据**，核对角色、频道和两份历史。以后同一 Windows 用户启动支持此功能的新版本，会自动使用 `%LOCALAPPDATA%\EVE-O-Preview-Plus` 中的当前数据。旧程序依然使用旧目录，两边不会双向同步。不要把手动下载的版本覆盖到已自动更新的目录中，建议另解压。
+3. **便携模式**：首次启动前在主程序旁创建空文件 `portable.flag`。数据改放在同目录的 `UserData`，与普通模式隔离。移动时请保留该文件和完整的 UserData 目录。不要删除正在使用的便携版目录。
+4. 导入或导出可分别选择设置、角色档案、战斗库、敌情库。历史默认不勾选。导入在下次启动时生效，勾选的同名文件会替换，不合并两份数据库。缺少或未选的文件继续保留。手动恢复可选择备份 ZIP 或上次导入前的副本。只导入自己信任的数据。完整迁移前请为历史库和星图副本留出足够空间。
+5. 版本升级前自动备份配置，配置自动备份保留最近 5 份。旧数据库结构升级前使用 SQLite 快照。原始数据、历史副本和导出的 ZIP 可能包含角色、频道、聊天或路径等私人信息。**只分享发布页的原始发行包。**
+6. 点击 **检查更新** 查看 GitHub 最新正式版。更高版本可点 **下载并更新**。下载校验和新程序自检通过后，旧程序退出，新程序启动。后续继续用原来的入口。若新程序没有完成首次启动，原入口仍指向上一次可用版本。下载需要网络和安装目录写权限。自动更新只接受本仓库的独立版本标签（例如 `plus-v1.0.1`）。从 10.x 首次切换请手动解压新版，迁移后不要用旧程序打开新数据。
+
 ## 第一次使用
 
-1. 在 Releases 的 **Assets** 中下载 `EVE-O-Preview-Plus-Windows-x64-Clean.zip`。完整解压到可写文件夹，运行 `EVE-O Preview Plus.exe`。压缩包自带 .NET 和公共星图，玩家无需编译源码。
-2. 在 EVE 中加入你使用的预警频道，开启聊天日志和游戏日志。在工具中开启战斗日志，确认日志目录正确。
-3. 右键系统托盘图标，选择 **星系情报预警 · 设置**。填写频道全名，勾选 **启用频道监控**，点击 **应用设置**。首次启动时频道留空，监控关闭。
+1. 在 Releases 的 **Assets** 中下载名称包含 `Windows-x64-Clean.zip` 的对应版本。完整解压到可写文件夹，运行 `EVE-O Preview Plus.exe`。压缩包自带 .NET 和公共星图，玩家无需编译源码。
+2. 在 EVE 中加入你使用的预警频道，开启聊天日志和游戏日志。确认日志目录指向包含 Chatlogs 的 EVE 日志根目录。关闭战斗统计也可通过本地频道定位。
+3. 打开 **星系雷达 · Radar → 频道与预警**。填写频道全名，每行一个。勾选 **启用频道监控**，点击 **应用设置**。首次启动时频道留空，监控关闭。
 4. 在设置里检查最新日志和消息时间。出现“已接收新增消息”说明程序读到了新内容。再看最近识别结果，确认消息中的星系已被识别。
 5. 打开 **星系雷达**。可在设置底部模拟预警，检查灯光和语音。模拟最多持续 45 秒，关闭设置也可结束。模拟不会写入历史评分。
+
+## 同时监听多个预警频道
+
+在工作区 **星系雷达 · Radar → 频道与预警** 的输入框中每行填写一个频道全名，保留名称中的空格和符号。点击 **应用设置** 即可生效。旧版单频道配置仍可直接使用。删除某一行再应用可停止监听该频道。
+
+设置顶部显示就绪数量和每个频道的接收状态。某个频道缺少日志时，其余频道仍可预警。悬停雷达上的实时敌情点可查看报告来源。收到 `clr` 仅表示目标离开该星系，不能推断目标下线或周边安全。悬浮星图以橙色虚线圈标记最近离开的星系，悬停查看上次报告。其他频道仍有效的报告继续保留。追踪时间内再次报告同一可识别目标时，可跨频道接续轨迹。没有明确身份时无法确认两次报告是否为同一人。历史统计合并选中频道，同一星系同一时间段只计一次。移除频道不删除已归档的记录。
+
+## 快速找到当前游戏窗口
+
+打开 **星系雷达 · Radar → 活动窗口标识**。默认用青蓝色四角标记当前前台 EVE 客户端。切换后会亮起约 350 毫秒，随后保持常亮。离开游戏后，最近的角色保留暗色标记。关闭该客户端后标记清除。使用时请保留当前客户端的预览窗口可见。
+
+样式可选四角、顶部短条、四角加顶部短条或独立内边框。可关闭切换反馈或最近窗口标记。其他预览默认保持原亮度，勾选降低亮度后可调节，切出游戏时恢复。标识无需开启频道监控，独立于刷怪进度边框和预警灯。点击 **应用设置** 保存。
 
 ## 边玩边看雷达
 
@@ -36,7 +71,7 @@
 
 ## 常见问题与隐私
 
-- **一直显示等待定位**　确认战斗日志已开启、目录正确，并检查当前角色是否产生了新的位置记录。程序不会用上一次运行的星系替代未知位置。
+- **一直显示等待定位**　查看预警设置中角色旁的定位提示。确认游戏已开启聊天记录，Chatlogs 中有本次登录的 Local 或本地日志。检查本地频道是否出现系统换区消息。程序不会用上一次运行的星系替代未知位置。
 - **频道有聊天但没有报警**　检查频道全名、最新消息时间、星系识别结果和角色距离。普通聊天、清场及过期报告不会持续触发警报。
 - **怎样分享或反馈问题**　请分享原始发行包或 Releases 链接。运行后的目录会生成设置、角色资料、缓存和本地数据库。提交问题前请遮挡角色名、频道名、路径及聊天内容。
 
@@ -49,337 +84,7 @@ dotnet publish src/Eve-O-Preview/Eve-O-Preview.csproj -c Release -r win-x64 --se
 dotnet test src/tests/Eve-O-Preview.Tests/Eve-O-Preview.Tests.csproj -c Debug --filter "FullyQualifiedName~IntelMonitor"
 ```
 
-## English guide
 
-For intel alerts, enable combat and chat logging, enter your channel name in the tray's intel settings and enable monitoring. Hover over a live alert on the floating radar to read the report. Historical colors reflect local channel reports for the current hour and do not guarantee safety.
+## 来源与许可
 
-Keep an eye on your EVE characters and switch between them with a click or a hotkey. Arrange live previews, build character cycling groups, and tune frame rates and audio for your fleet.
-
-**Every feature is free.** Available on Windows today.
-
-[Download EVE-O Preview Plus](https://github.com/kingsring/EVE-O-PREVIEW-PLUS/releases/latest) · [Join Discord](https://discord.gg/HzQHBtTEcB) · [Report a bug](https://github.com/kingsring/EVE-O-PREVIEW-PLUS/issues)
-
-*This guide follows the current source; an older release may have the previous interface. Check your release notes when updating.*
-
-[Quick start](#start-here) | [Find a setting](#find-what-you-need) | [Cycling](#cycle-through-your-fleet) | [Themes](#themes-and-right-click-menus) | [Backups](#profiles-backups-and-updates) | [Troubleshooting](#troubleshooting-and-help)
-
-## Start here
-
-1. Download the application ZIP from [Releases](https://github.com/kingsring/EVE-O-PREVIEW-PLUS/releases/latest), rather than the source-code archive. Extract the **whole archive** into a folder of your choice. Keep its companion files together.
-2. The Windows x64 Clean ZIP includes .NET 10 and public star map data. Extract it into a writable folder.
-3. Set each EVE client's display mode to **Fixed Window** or **Window Mode**. Exclusive fullscreen is not supported by the previews.
-4. Run `EVE-O Preview Plus.exe` and log in your characters. Either application can start first. If the settings window does not appear, double-click EVE-O's icon in the Windows system tray, including the hidden-icons area.
-5. Click a character's preview to switch to that client. Right-click a preview and choose **Move**, **Resize all**, or **Resize > Resize individual** to arrange it.
-6. Open **Previews & layout** to adjust size, titles and highlights. Open **Switching & hotkeys** to set up a character cycle.
-
-Use a Windows x64 system supported by .NET 10. EVE-O Preview Plus requires Windows; Linux and macOS are not supported.
-
-**Already using EVE-O?** Back up your [profiles and global settings](#profiles-backups-and-updates), exit the old copy completely, then extract the new release. Use **Appearance → Legacy** for the familiar compact layout.
-
-### (Optional) Trust the EVE-O Preview Plus root certificate
-
-Trust the EVE-O Preview Plus root certificate to establish trust in its signing certificate. This may help with false positives and Microsoft Defender or SmartScreen warnings.
-
-Press **Windows+R**, type `powershell`, and press Enter. Paste the following command and accept the administrator prompt:
-
-```powershell
-Start-Process powershell -Verb RunAs -ArgumentList '-NoProfile -ExecutionPolicy Bypass -Command', '$ErrorActionPreference = ''Stop''; $certPath = Join-Path $env:TEMP ''EveoPreviewRootCA.crt''; try { Invoke-WebRequest -UseBasicParsing -Uri ''https://github.com/kingsring/EVE-O-PREVIEW-PLUS/releases/latest/download/EveoPreviewRootCA.crt'' -OutFile $certPath; Import-Certificate -FilePath $certPath -CertStoreLocation ''Cert:\LocalMachine\Root'' } finally { Remove-Item -LiteralPath $certPath -ErrorAction SilentlyContinue }'
-```
-
-This downloads the project's public root certificate and adds it to the computer's **Trusted Root Certification Authorities** store, to trust the EVE-O Preview Plus certificate authority. The temporary download is removed afterward. See Microsoft's [Import-Certificate documentation](https://learn.microsoft.com/en-us/powershell/module/pki/import-certificate) for details about the certificate store.
-
-**To remove this trust later:** Press **Windows+R**, enter `certlm.msc`, and accept the administrator prompt. Under **Trusted Root Certification Authorities > Certificates**, right-click **Eve-O Preview Root CA**, choose **Delete**, and confirm. Remove only this certificate. This leaves EVE-O Preview Plus and your settings in place, but Windows security warnings may return. See Microsoft's [certificate manager instructions](https://learn.microsoft.com/en-us/dotnet/framework/wcf/feature-details/how-to-view-certificates-with-the-mmc-snap-in).
-
-## Find what you need
-
-| I want to… | Go to… |
-| --- | --- |
-| See my fleet at a glance | **Overview** |
-| Choose which characters have previews | **Clients** |
-| Create thumbnails for other applications | **Clients > Other applications > Add application** (Light/Dark) |
-| Dock thumbnails into reusable screen areas | **Regions** (Light/Dark) |
-| Cycle through EVE login screens | **Switching & hotkeys > Global shortcuts > Cycle login clients** (Light/Dark) |
-| Include linked login screens in a character cycle | Select a cycle group, then **Group shortcuts > Include login clients** (Light/Dark) |
-| Change preview size, opacity or hover zoom | **Previews & layout → Size & zoom** |
-| Customize character names, fonts, colors and borders | **Previews & layout → Title & highlight** |
-| Change visibility, window positioning or close-to-tray behavior | **Previews & layout → Window behavior** |
-| Set cycling hotkeys or rearrange characters | **Switching & hotkeys** |
-| Limit FPS, manage CPU affinity or mute selected sounds | **Performance & audio** |
-| Clone, rename or switch configurations | Top **Profile** dropdown → **Manage profiles…** |
-| Show damage, repairs, systems or incoming-damage flashes | **Augments**; title/system placement is in **Title & highlight** |
-| Choose a theme or customize the thumbnail right-click menu | **Appearance** |
-| Open documentation, Discord or project information | **Help & about** |
-| Stop EVE-O completely | **Exit**, beside Help & about |
-
-**Can't find a setting?** Press **Ctrl+K** to search in the modern workspace. Search recognizes familiar names such as “thumbnail” and “overlay” as well as the new labels. Legacy has **About → More… → Search settings…**.
-
-## Everyday controls
-
-These gestures apply to the preview under your mouse.
-
-| Action | Control |
-| --- | --- |
-| Switch to a character | Left-click its preview |
-| Minimize that character | Ctrl+click, or right-click → **Minimize** |
-| Minimize every EVE client | Right-click → **Minimize all** |
-| Return to the last non-EVE application | Ctrl+Shift+click a preview |
-| Move a preview | Right-click → **Move**, then click to finish; holding the right mouse button also starts moving |
-| Bypass snapping while moving | Hold Shift; move farther from a snapped edge to break away |
-| Resize one preview | Right-click > **Resize > Resize individual**, then click to finish |
-| Resize all previews proportionally | Right-click > **Resize all**, then click to finish |
-| Select previews to move or resize together | Hold Shift and right-click each preview; selected previews have a yellow border |
-| Move or resize the selection | Choose **Move** or **Resize** in a selected preview's menu, then click to finish |
-| Remove a preview from the selection | Shift+right-click it again; a normal click outside the selection clears the group |
-| Undo the last preview edit | Right-click any preview and choose **Undo** (Light/Dark) |
-| Match one preview to its client | Right-click > **Resize > Reset aspect ratio to client** |
-| Maintain proportions for future resizing | Tick **Resize > Maintain aspect ratio** in any preview menu; applies to all previews |
-| Temporarily keep proportions and bypass snapping | Hold Shift during the resize |
-| Temporarily skip a character when cycling | Right-click → the skip-cycling option; select it again to re-enable |
-
-### Closing the window versus quitting
-
-**Close to the system tray** is enabled by default for new profiles. Clicking **X** hides the workspace and keeps EVE-O running. Double-click its tray icon to reopen it. This setting also makes EVE-O start in the tray.
-
-Use **Exit** beside **Help & about**, or the tray menu's Exit action, to stop EVE-O completely. If you prefer X to quit, turn off **Close to the system tray**. An existing profile's saved preference is retained.
-
-### Saving changes
-
-Most switches save immediately. For fields with **Apply**, use Apply or Enter to commit your changes; **Discard** abandons unapplied edits. The preview editor can show draft title and highlight changes before you apply them. Follow the save status shown in the workspace, especially after a validation error.
-
-Switching profiles or quitting asks before discarding unapplied edits. Closing into the tray keeps those edits available.
-
-## Make previews work for you
-
-In **Previews & layout**:
-
-- **Size & zoom:** set shared preview dimensions and opacity, enable hover zoom, and choose the point that stays fixed as a preview grows.
-- **Title & highlight:** choose a font, style, text and outline colors, outline width and position. Set the active character's border independently. The compact title-and-border sample stays visible while you edit. **Actual size** and **Fit width** control its scale; scroll inside it to inspect large fonts or offsets. The active-character and skipped-marker sample controls sit together beneath it. The sample uses a logged-in character name, then a saved offline character, then "EVE - Sample Name"; you can edit the name for testing. It also tries to take a still from an open client for the background. The image stays in memory while EVE-O is open; **Refresh image** takes another still. If capture is unavailable, the title and border remain usable on a plain background.
-- **Window behavior:** keep previews on top, hide the active character's preview, hide previews when you leave EVE, or remember game window positions. Separate preview layouts can give each active character its own arrangement.
-
-The **Clients** page saves each character's preview visibility in the active profile. **Hide all previews** is a quick way to clear the screen without removing your layout.
-
-Turning off remembered game window positions or separate preview layouts clears the corresponding saved positions. Clone your profile first if you want to experiment and return to the old arrangement.
-
-### Arrange thumbnails with Regions
-
-Open **Regions** in Light or Dark and choose **Add region**. The monitor preview shows your display arrangement and region positions; click a region to select it. Turn on **Edit regions on screen** to show yellow boxes with outlines. Drag a box to move it; drag its edges or corners to resize it. Change its label with **Save name**. Position and size are edited directly on screen, within your preview size limits. Press Escape to leave edit mode.
-
-Select a region and tick one or more **Assigned clients**. The list combines clients in any cycle group with currently detected EVE clients and available selected applications; unrelated old history is excluded. Their thumbnails automatically take that region's position and size. Clients sharing a region overlap there and retain the normal active-preview ordering. Regions and assignments belong to the current profile and apply when assigned clients return. **Enable regions** turns the whole feature on or off, preserving templates and assignments while off.
-
-Region movement and resizing use **Snap previews together**, snapping to other regions, visible thumbnails and every monitor's edges. The same guides and magnetic breakaway apply to thumbnails. Hold Shift to bypass snapping; while resizing, Shift also preserves the starting proportions.
-
-With drag docking enabled, moving an individual thumbnail shows yellow region highlights. Move the pointer into or near a region; a stronger outline and **Release to dock** label mark the destination. Release to assign the thumbnail and match the region's position and size. This works with **Move**, right-click-and-hold dragging, and window-frame movement. Hold Shift to bypass docking.
-
-With **Dock and undock with right-click drag** enabled, hold a thumbnail's right mouse button and drag it to another highlighted region to transfer it. Dropping away from all regions undocks it at the new position. Turning this option off disables automatic docking and undocking; assigned thumbnails stay locked until you choose **Undock** from the right-click menu. Undock removes the assignment while keeping the current position and size, allowing free movement and resizing. Hover zoom, group selection and Resize all leave docked thumbnails in place. Docked thumbnails are borderless so they fit the yellow outline exactly.
-
-Turn off edit mode when finished. Leaving the Regions page, hiding the workspace or switching profiles closes the yellow boxes. **Remove region** removes its assignments and returns those clients to their saved individual layouts.
-
-### Preview other applications
-
-In Light or Dark, open **Clients > Other applications > Add application**. Click the dropdown to see running applications with a window. You can also type to jump to an application and press Enter to select it. Click **Add** to enable its thumbnails.
-
-All running instances of that executable receive thumbnails, labelled by process name and process ID (PID). The application selection is saved in the active profile. Instance positions and visibility use the current PID, so they do not carry over when an application restarts with a different PID. Use **Remove** to stop its previews.
-
-Applications must have a main window to preview; background-only processes are not listed. EVE clients are discovered automatically. FPS limiting, audio muting, CPU placement and thumbnail augments apply only to EVE clients, identified by their executable (`exefile.exe`).
-
-### Show only part of a client
-
-In Light or Dark, open **Previews & layout → Local region**, choose an EVE client and click **Select region on game window**. The target client comes to the front with a temporary selection layer; drag over the area to show, such as the Local member list, then press Enter or click **Use region**. The existing preview for that character switches to the selected area instead of recreating or adding another preview window.
-
-While a preview is cropped, window frames, active highlight and hover zoom are disabled, its opacity is 100%, and it stays visible when that character becomes active or EVE loses focus. Title and thumbnail augments such as current system, DPS, repairs and damage flashes are hidden by default for clean screenshots; enable **Show title and overlays in cropped preview** to keep them over the cropped image. It uses the selected area's aspect ratio and initial size within the configured preview limits. **Use full client** restores the complete preview. The crop is saved in the active profile and records the game client size used for selection; if that size changes, the page warns you to select the region again.
-
-Cropped previews also show a **ratting progress border** based on live combat log receipt times, without displaying a DPS number. The border is green while recent outgoing or incoming NPC damage has occurred, red after 30 seconds without qualifying activity, and red immediately when the character takes damage from a Player-labeled attacker. Player damage keeps the border red for 30 seconds after the latest hit, even while NPC damage continues. The border is omitted when log reading is disabled, the log source is not ready, or the option is off. Configure it with **Show ratting progress border** under **Previews & layout → Local region**. It is independent of title and overlay visibility.
-
-To use the crop with another tool, move or dock the preview to a fixed screen area and read that area from desktop screenshots. The live image comes from a DWM thumbnail, so direct window-handle capture may not return its pixels. Keep the game client at the same resolution and leave the selected UI panel in place; background FPS limits still control how quickly the preview updates.
-
-## Thumbnail augments
-
-In Light or Dark, open **Augments → Log setup** and enable **Read EVE logs**.
-Enable game-message and Local chat logging in EVE first. The usual log folder is
-detected automatically; an advanced folder picker supports other locations.
-If FC static data is missing, a popup asks before downloading. Cancelling leaves
-basic log reading and augments available; item-dependent simulation is disabled.
-
-**Thumbnail augments → All thumbnails** is the shared setup for the fleet.
-Simple mode starts with the Classic alpha + DPS theme and the current system
-below the character name. Advanced groups position/order, fonts and separate
-damage, weapon and repair colours/icons. Per-client settings are optional.
-The incoming indicator can blink or fade on the title, the whole thumbnail, or
-both, with one colour, interval, duration and NPC/player filter.
-
-Place the title/system in **Previews & layout → Title & highlight** and the DPS
-block in **Thumbnail augments → Advanced → Position & order**. Both offer nine
-positions; matching positions stack the title/system above DPS. Row order is
-configurable. **Simulate** uses standard T2 weapons/ammo or an NPC faction/ship
-and the real display path; temporary stats disappear when it stops.
-
-See the [Augments guide](src/docs/augments/README.md) for first-time setup,
-damage evidence, simulation, offline use and upgrading. Augments Overview opens
-each character's detailed damage, repair and travel history from a compact row.
-
-## Cycle through your fleet
-
-1. Open **Switching & hotkeys** and create or select a cycle group.
-2. Give it a useful name, such as DPS, Logi or Scouts.
-3. Add running characters to its order.
-4. Drag the rows into position. The arrow buttons remain available for small adjustments. Use the expand button at the top right of the character-order section for more room inside the current EVE-O window, then return when finished.
-5. Set forward and, optionally, backward hotkeys. Each direction supports an alternate binding. A group containing one character works as a direct switch to that character.
-
-Choose shortcuts that do not conflict with your normal EVE controls. If you want a shortcut to work while holding a modifier, configure that combination too.
-
-### Cycle at the login screen
-
-These options are available in Light and Dark, including when every EVE window is titled "Eve".
-
-**Use a dedicated login shortcut:** open **Switching & hotkeys > Global shortcuts** and record **Cycle login clients**. Each press selects the next EVE login window, ordered by its cached numeric account ID, or its PID when that account ID is unavailable. PID breaks ties. The sequence wraps and automatically excludes clients once their character name appears. This shortcut is unbound until configured.
-
-**Use your existing cycle group:** select a group and enable **Include login clients** under **Group shortcuts**. This is off by default and saved separately for each group. Its existing forward/backward shortcuts use the saved character order, with these rules:
-
-- A login window occupies a character's slot only when the cache links that process and character to the same account. A running named character takes precedence.
-- Each linked login window appears **once per cycle**, even if the group repeats the same character three times or includes three different characters from that account. It uses the first matching unavailable character's position in the saved order, in either direction; that character's Skip setting applies.
-- Missing links or multiple login processes on the same account are omitted from the group. The dedicated login shortcut can still reach those windows using its account/PID order.
-
-Both options switch windows only; they do not choose or log in a character.
-
-### Temporarily take a character out of the cycle
-
-If a character is back in station or otherwise out of the fight, use its skip control in the order editor or right-click its preview. Skipping applies to **all cycle groups in the current profile**, without removing the character or changing its place in the order.
-
-A red circle with a diagonal line appears beside its preview title by default. Choose another marker or color in **Title & highlight**. The marker remains visible even if character names are hidden. Re-enable the character when ready; skipping is temporary session state, tracked separately for each profile. It survives switching away and back, and resets when EVE-O restarts.
-
-## Themes and right-click menus
-
-Choose **Light**, **Dark** or **Legacy** in **Appearance**. The application theme applies to all profiles. Give a profile its own accent color in **Profiles** to make a change of configuration easier to spot; this is separate from character highlight colors.
-
-Legacy recreates the old compact settings layout. It is a theme of the new UI, so some controls are updated while familiar settings remain in approximately their original positions.
-
-### Coming from the old interface?
-
-| Old tab | Modern location |
-| --- | --- |
-| General | **Previews & layout → Window behavior**; CPU affinity is under **Performance & audio** |
-| Thumbnail | **Previews & layout → Size & zoom** |
-| Zoom | **Previews & layout → Size & zoom** |
-| Overlay | **Previews & layout → Title & highlight** |
-| Active Clients | **Clients** |
-| Cycle Groups | **Switching & hotkeys** |
-| FPS / Audio | **Performance & audio** |
-| Profiles | **Profiles** |
-| About | **Help & about** |
-
-In Legacy, the theme selector is at the bottom left. Additional settings, including menu customization, are under **About → More…**.
-
-### Customize the thumbnail menu
-
-Open **Appearance → Thumbnail right-click menu**. Drag actions and divider rows to reorder them, insert or remove dividers, and choose a menu theme independently of the workspace. Styles include Graphite, Midnight, OLED Black, Nebula, EVE Carbon and the four empire-inspired palettes, as well as Light and Dark.
-
-The default modern menu order is Minimize, Minimize all, a divider, Skip cycling, another divider, Move, Resize all and Resize. Both Resize all and the Resize submenu can be reordered at the root. **Reset** restores that layout. With Minimize first, a quick double right-click can open the menu and select Minimize. Put Skip cycling first if you prefer that action under the pointer.
-
-Only one thumbnail menu stays open at a time. Opening another closes the previous menu. Click outside the menu, or click its thumbnail again, to dismiss it. Clicks inside nested menus remain available, including the quick second-right-click action.
-
-In Light and Dark, **Resize > Resize individual** changes only the clicked preview. **Reset aspect ratio to client** also affects only that preview, matching the current client area while keeping its width where size limits allow. Restore a minimized client first if this action is unavailable. **Reset to default size** removes that preview's individual size override.
-
-To arrange a group in Light or Dark, hold **Shift** and **right-click** each preview. Selected previews stay outlined in **yellow**, even when active-client highlighting is off. Their group menu offers **Move**, **Resize**, **Reset Aspect Ratio**, **Reset Size**, and **Skip Cycling** or **Resume Cycling** when applicable. Shift+right-click also selects a preview underneath an open menu; the new menu opens after release. Move keeps the spacing between selected previews; Resize scales their sizes together, preserving each preview's proportions and position, and stops when any member reaches a size limit. Unselected previews, offline sizes and the default size stay unchanged. Click to finish, or hold the right button on an already selected preview to move the group and release to finish.
-
-**Reset Aspect Ratio** matches each selected preview to its own client; it is unavailable if any selected client's dimensions cannot be read (for example, while minimized). **Reset Size** removes only the selected previews' size overrides. **Skip Cycling** appears only when none of the selection is skipped; **Resume Cycling** appears only when all are skipped. Mixed selections show neither action. The change applies to every selected character for this session.
-
-Shift+right-click again to remove a member. A normal left-click, or a normal click outside the selected previews and their menu, clears selection. Selection is temporary; resulting sizes and positions use the current profile's normal save behavior. Selected previews do not hover-zoom. Legacy keeps its existing gestures and menu.
-
-**Undo** appears in the single and group right-click menus after a move, resize, aspect/size reset or Skip/Resume action. It restores the most recent edit, including every member of a group or a Resize all operation, in one step. A click without movement keeps the previous Undo available. History lasts for this session and clears when applying a profile or when an affected client closes or changes character; there is no redo or multi-step history.
-
-**Maintain aspect ratio** is shared by all thumbnails and saved in the current profile. It preserves each thumbnail's starting proportions during future individual, window-border and numeric size changes. **Resize all** always scales all previews, including saved sizes for offline clients, by a common factor, retaining their relative sizes and aspect ratios. Scaling stops when any preview reaches a configured size limit. Positions stay fixed. Sizes and the shared checkbox survive normal saves, restart and profile switching; old profiles use the default size with the checkbox off.
-
-Moving and resizing use **Snap previews together**, including window-border gestures, with targets at nearby preview edges and every monitor's edges. A ratio lock keeps proportions while snapping; hold Shift to bypass snapping temporarily. Resize all snaps to neighbours' fixed left/top edges because their right/bottom edges also move during scaling; all monitor edges remain targets. Minimum and maximum dimensions still apply. If a client ratio cannot fit both limits, the nearest permitted dimensions are used. Legacy retains its existing direct Resize action; use Light or Dark for the individual resize submenu.
-
-## Performance and audio
-
-**Performance & audio** provides separate FPS limits for the active client, background clients and the predicted next client in a cycle. Enable **Limit client frame rates** to apply them. A limit of **0** means unlimited. Very low background limits can make switching feel less responsive, so adjust them while flying your normal number of clients.
-
-Automatic CPU affinity assigns processor resources according to active and predicted client roles. Selective muting includes **Mute Jump Gate Tunnel** and **Mute Asteroid Belt Warp In**. Advanced users can enter a comma-separated list of custom audio event IDs.
-
-## Profiles, backups and updates
-
-Profiles hold gameplay settings, preview layouts, cycle groups, character visibility and a profile accent. Use the top **Profile** dropdown to switch setups. Choose **Manage profiles…** at the bottom of that dropdown to clone a working setup before experimenting, rename it or delete a profile you no longer need. Legacy keeps its **Profiles** tab. **Default** cannot be deleted. EVE-O currently starts with Default rather than remembering your last selection.
-
-Application theme, thumbnail-menu layout/style and Augments settings/history are global, shared across profiles.
-
-### Where settings are stored
-
-EVE-O looks for an existing `Profiles` folder beside its executable first, then under `%LOCALAPPDATA%\Eve-O Preview`. With no existing profiles, it tries to create them beside the executable and falls back to Local AppData when that location is not writable, such as a protected Program Files installation.
-
-| Data | Location |
-| --- | --- |
-| Each profile | `Profiles\<profile name>\EVE-O Preview.json` |
-| Global preferences | `EVE-O Preview.settings.json`, beside the resolved Profiles folder, with a Local AppData fallback if needed |
-| Combat history | `Logs\Combat.sqlite`, beside global preferences; local SQLite with automatic upgrades |
-| Offline static data | `StaticData`, beside global preferences; reusable after upgrading |
-
-To back up or move your setup, **Exit EVE-O**, then copy the entire `Profiles` folder, global settings file, `Logs` and `StaticData` directories. Keep those files when updating the application. If settings appear to be missing, check both storage locations and whether you launched a different copy of EVE-O.
-
-### Advanced settings
-
-All configurable options are available in EVE-O's settings window. You do not need to edit JSON files. Changes below belong to the selected profile.
-
-In **Previews & layout → Advanced**, you can configure:
-
-| Setting | What it does |
-| --- | --- |
-| Snap previews together | Align previews and region editors to nearby edges and screen boundaries, with visible guides; hold Shift to bypass |
-| Delay before hiding | Wait before hiding previews outside EVE; enter seconds, rounded up to the next client check |
-| Resize limits | Set minimum and maximum width and height together; the current preview size adjusts to fit |
-| Client check interval | Check for clients and update preview properties every 300–1000 ms; this does **not** control game FPS or the live preview frame rate |
-| Use compatibility capture | Use slower still-image previews when live previews do not work; changing this recreates preview windows |
-| Login preview position | Set the position of login-screen previews, including negative coordinates for monitors above or left of the main display |
-
-Use **Apply changes** to save. The hide delay is counted in client checks, so review its displayed duration if you change the check interval. In **Legacy**, open **Thumbnail → Advanced preview settings** (also available from General).
-
-For individual characters, open **Clients → Character colors & minimization**. Choose a known character or type an offline character name and select **Edit**. You can:
-
-- Give the character its own active border color using the palette, custom color picker or color code. Highlighting must be enabled in **Title & highlight**.
-- Select **Use the profile's border color** to remove its color override.
-- Select **Keep open when switching characters** to exempt it from automatic minimization. Manual minimize actions still work.
-
-Select **Save character settings** to apply, or **Discard character edits** to undo unapplied changes. In Legacy, open **Active Clients → Colors / priority**. The title editor also links to these character settings, and setting search includes the old JSON property names.
-
-## Troubleshooting and help
-
-| Problem | Check first |
-| --- | --- |
-| EVE-O is running but there is no settings window | Double-click its system tray icon; check Windows' hidden-icons area |
-| A character's preview is missing | Check **Clients**, **Hide all previews**, and the visibility settings in **Window behavior** |
-| A preview is black or not updating | Confirm EVE is in Fixed Window or Window Mode and restore the game window; if it persists, report your display mode and whether the client was minimized |
-| A character is missing from cycling | Check group membership, order and the temporary skip marker |
-| A title looks different from the editor | Apply the changes, check Actual size versus Fit width, and check for a per-character active border override |
-| A setting did not save | Look for Apply, validation feedback or Retry; confirm the active profile |
-| The application asks for a runtime | Extract the complete self-contained Windows x64 Clean ZIP into a fresh folder |
-| Settings disappeared after moving or updating | Check both the portable and Local AppData storage locations above |
-
-For help, [pop into Discord and say hi](https://discord.gg/HzQHBtTEcB). To [report a bug](https://github.com/kingsring/EVE-O-PREVIEW-PLUS/issues), include the version from **Help & about**, steps to reproduce, theme, number of clients and relevant display settings. The included **Launch EVE-O Preview Plus with Verbose Logging.cmd** can collect more detail. Review logs before sharing them because they can contain character names and local paths.
-
-ESI character login is not available yet. Log-based combat statistics, simulation and thumbnail configuration are available in Augments.
-
-## Say thanks in New Eden
-
-I love investing my time in EVE-O so you can enjoy yours. An ISK gift means less time grinding and more time to improve the tool, help fellow pilots, and undock for some pew pew.
-
-If you would like to send a gift, search for **Aura Asuna** (Character ID: **95465272**) or **welch ke** in EVE, open the character's menu and choose **Give Money**. You can also open **Say thanks → Learn more** in the workspace for the donation details and buttons to copy either name.
-
-Every feature is free, and donations are always optional. Thanks for flying with EVE-O. See you in New Eden!
-
-Aura Asuna o7
-
-## EVE Online and third-party tools
-
-EVE-O switches focus between clients; it does not broadcast your keyboard or mouse input to multiple clients. Use it in accordance with [EVE Online's EULA](https://www.eveonline.com/legal/eula). Historical comments about older EVE-O versions are not approval of every feature in the current application. Report any behavior that may violate the rules to the maintainer.
-
-## Contributing, credits and license
-
-For source navigation and development instructions, start with [src/README.md](src/README.md). The [build and test guide](src/docs/ai/build-and-test.md) covers the current .NET projects, Windows validation and release tooling.
-
-Maintained by **Aura Asuna**. Created by **StinkRay**, with thanks to previous maintainers **Phrynohyas Tig-Rah**, **Makari Aeron** and **StinkRay**, **CCP FoxFour**, and the EVE-O contributors and community.
-
-[Original repository](https://bitbucket.org/ulph/eve-o-preview-git) · [EVE forum thread](https://forums.eveonline.com/t/4202)
-
-Copyright © 2026 Aura Asuna. Distributed under [GNU GPLv3](src/Eve-O-Preview/LICENSE.txt), without warranty. Commits prior to `b8b25d9` may still be used under MIT; subsequent commits are provided under GPLv3.
-
-EVE Online and its associated names, logos, artwork and characters are the intellectual property of Fenris Creations (FC). EVE-O Preview Plus is an independent project and is not affiliated with or endorsed by Fenris Creations (FC). All other trademarks belong to their respective owners.
+感谢上游作者 Aura Asuna、历代维护者以及 EVE-O 社区。详见[原项目贡献者与版权说明](GUIDE.md#contributing-credits-and-license)。本项目以 [GNU GPLv3](src/Eve-O-Preview/LICENSE.txt) 分发。EVE Online 相关商标及素材归各自权利人所有。本项目由社区独立维护。

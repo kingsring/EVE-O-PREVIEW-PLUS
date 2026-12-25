@@ -25,6 +25,8 @@ public sealed class WorkspaceWindow : Window, IMainFormView, IAsyncSettingsView,
 {
     private readonly IClassicDesktopStyleApplicationLifetime _lifetime;
     private readonly TrayIcon _tray;
+    private readonly Services.FocusTracker _focusTracker;
+    private DataWindow _dataWindow;
     private readonly Intel.IntelController _intel;
     private readonly WorkspaceView _workspace;
     private readonly ApplicationPreferences _preferences;
@@ -46,24 +48,40 @@ public sealed class WorkspaceWindow : Window, IMainFormView, IAsyncSettingsView,
     {
         _lifetime = lifetime;
         _preferences = preferences;
-        Title = "EVE-O Preview Plus";
+        Title = "EVE-O Preview Plus "+UserStore.Version.ToString(3);
         WindowStartupLocation = WindowStartupLocation.CenterScreen;
         Icon = LoadIcon();
         Backend = new WindowsWorkspaceBackend(this, this, mediator, storage, configuration, profiles, preferences, logger, portraits, previewCapture, characters, thumbnails, combatLogs, staticData);
-        _workspace = new WorkspaceView(Backend, combatLogs is null
-            ? new[] { RegionsView.CreateModule() } : new[] { CombatLogView.CreateModule(), RegionsView.CreateModule() });
-        Content = _workspace;
+        var modules=new List<WorkspaceModule>();
+        if(combatLogs!=null) modules.Add(CombatLogView.CreateModule());
+        modules.Add(RegionsView.CreateModule());
+        Action data=null;
         _windowsSession = new WindowsSessionLifetime(EndWindowsSession, logger);
         var menu = new NativeMenu();
         AddMenu(menu, "Open EVE-O Preview Plus", RestoreWorkspace);
+        if(UserStore.Current is { Exists:true } store)
+            AddMenu(menu,"数据管理与更新",data=()=>{
+                if(_dataWindow!=null) { _dataWindow.Activate(); return; }
+                _dataWindow=new DataWindow(store,RequestApplicationExit);
+                _dataWindow.Closed+=(_,_)=>_dataWindow=null;
+                _dataWindow.Show();
+            });
         if (thumbnails is Services.ThumbnailManager manager)
         {
+            _focusTracker = new(manager, Path.GetDirectoryName(preferences.FilePath));
+            AddMenu(menu, "活动窗口标识 · 设置", _focusTracker.Settings);
             _intel = new(manager, Path.GetDirectoryName(preferences.FilePath));
             AddMenu(menu, "星系情报预警 · 设置", _intel.Settings);
             AddMenu(menu, "星系安全分析 · 历史", _intel.History);
             AddMenu(menu, "星系雷达 · Radar", () => _intel.Radar());
             AddMenu(menu, "切换悬浮雷达 / 完整雷达", _intel.ToggleFloating);
+            modules.Add(new WorkspaceModule("Intel","星系雷达 · Radar","频道预警、星域安全分析与悬浮星图",
+                _=>_intel.Workspace(_focusTracker.Settings,data)) {
+                SearchTargets=[new("intel-tools","星系雷达 · Radar",["情报","频道","预警","安全分析","活动窗口","数据管理","更新","悬浮","intel","alerts","backup"],()=>{})]
+            });
         }
+        _workspace=new WorkspaceView(Backend,modules.ToArray());
+        Content=_workspace;
         AddMenu(menu, "Hide / show previews", () => ToggleHideAllActiveClients?.Invoke());
         AddMenu(menu, "Minimize all clients", () => MinimizeAllClients?.Invoke());
         menu.Items.Add(new NativeMenuItemSeparator());
@@ -223,6 +241,8 @@ public sealed class WorkspaceWindow : Window, IMainFormView, IAsyncSettingsView,
     {
         if (_disposed) return;
         _disposed = true;
+        _dataWindow?.Close();
+        _focusTracker?.Dispose();
         _intel?.Dispose();
         _tray?.Dispose();
         _windowsSession?.Dispose();

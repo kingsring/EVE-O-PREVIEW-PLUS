@@ -40,7 +40,7 @@ public sealed class IntelVoice : IDisposable
             message = (frame.Simulation ? "模拟。" : "") + (eligible.Count > 1 ? system + "。" : "") +
                 distance + (t.Report.Count >=5 ? $"，至少{t.Report.Count}人" : "") + movement;
         }
-        return message.Length > 0 ? message : clear && options.ClearVoice && active.Length == 0 ? "收到清场报告" : "";
+        return message.Length > 0 ? message : clear && options.ClearVoice && active.Length == 0 ? "收到离开星系报告，请留意后续动向" : "";
     }
     public void Update(IntelFrame frame, IntelOptions options,DateTimeOffset now)
     {

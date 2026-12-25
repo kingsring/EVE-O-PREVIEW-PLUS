@@ -640,7 +640,7 @@ public abstract partial class ThumbnailView : Window, IThumbnailView, IDisposabl
 
     private void RefreshOverlay(bool forceRefresh)
     {
-        bool showOverlay = !_cleanMode || _progressColor.HasValue || _overlay.Scene.Lamp != null;
+        bool showOverlay = !_cleanMode || _progressColor.HasValue || _overlay.Scene.Lamp != null || _overlay.Scene.Focus != null;
         if (!showOverlay)
         {
             if (_isOverlayVisible) { _overlay.Hide(); _isOverlayVisible = false; }
@@ -700,6 +700,7 @@ public abstract partial class ThumbnailView : Window, IThumbnailView, IDisposabl
         _overlay.SetAlertBounds(scene.AlertBounds);
         _overlay.SetProgressBorder(scene.ProgressBorder);
         _overlay.SetIntelLamp(scene.Lamp);
+        _overlay.SetFocusMark(scene.Focus);
         _overlay.TopMost = _isTopMost;
         _overlay.Opacity = _opacity > .8 ? 1 : 1 - (1 - _opacity) / 2;
         RefreshCycleSkipIndicator();

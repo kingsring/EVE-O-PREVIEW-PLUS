@@ -29,11 +29,13 @@ public sealed class IntelFeed : IDisposable
     public bool Healthy { get; private set; }
     public string Status { get; private set; } = "等待日志";
 
-    public IntelFeed(string directory,string channel,GateMap map)
+    public IntelFeed(string directory,string channel,GateMap map) : this(directory,channel,map,true) { }
+    internal IntelFeed(string directory,string channel,GateMap map,bool watch)
     {
         if (string.IsNullOrWhiteSpace(channel) || channel.IndexOfAny(Path.GetInvalidFileNameChars()) >= 0)
             throw new ArgumentException("频道名无效");
         _dir = directory; _prefix = channel + "_"; _map = map;
+        if(!watch) return;
         _watch = new(directory,_prefix+"*.txt") { NotifyFilter = NotifyFilters.FileName|NotifyFilters.Size|NotifyFilters.LastWrite };
         _watch.Created += Changed; _watch.Changed += Changed; _watch.Renamed += Changed;
         _watch.Deleted += (_,_) => _lost = true;
@@ -43,15 +45,17 @@ public sealed class IntelFeed : IDisposable
 
     private void Changed(object sender,FileSystemEventArgs e) => _dirty[e.FullPath] = 0;
 
-    public Report[] Poll(DateTimeOffset now)
+    internal void Dirty(string path) => _dirty[path]=0;
+    public Report[] Poll(DateTimeOffset now) => Poll(now,null);
+    internal Report[] Poll(DateTimeOffset now,IEnumerable<FileInfo> files)
     {
         var cutoff = now.AddMinutes(-15);
-        if (_lost || now >= _rescan)
+        if (files!=null || _watch!=null && (_lost || now >= _rescan))
         {
             _lost = false;
             _rescan = now.AddSeconds(60);
             _latest = null;
-            foreach (var f in new DirectoryInfo(_dir).EnumerateFiles(_prefix+"*.txt").OrderByDescending(f=>f.LastWriteTimeUtc))
+            foreach (var f in (files ?? new DirectoryInfo(_dir).EnumerateFiles(_prefix+"*.txt").Where(f=>ChannelLogs.Matches(f.Name,_prefix[..^1]))).OrderByDescending(f=>f.LastWriteTimeUtc))
             {
                 if (_latest != null && f.LastWriteTimeUtc < cutoff.UtcDateTime) break;
                 _latest ??= f.FullName;
@@ -113,9 +117,9 @@ public sealed class IntelFeed : IDisposable
                 if (at>=_lastReport)
                 {
                     _lastReport=at;
-                    _result=string.Join("、",parsed.Select(p=>p.System))+(parsed[0].Clear?" · 清场":" · 敌情");
+                    _result=string.Join("、",parsed.Select(p=>p.System))+(parsed[0].Clear?" · 已离开该星系":" · 敌情");
                 }
-                reports.AddRange(parsed);
+                reports.AddRange(parsed.Select(r=>r with {Channel=_prefix[..^1]}));
             }
         }
         _started=true;
@@ -148,5 +152,5 @@ public sealed class IntelFeed : IDisposable
             !Regex.IsMatch(detail,@"级|^nv$|^red$|^neut$|太空舱|敌对|舰队",RegexOptions.IgnoreCase) ? detail : "";
         foreach (string system in systems) yield return new(system,at,text,target,count,clear);
     }
-    public void Dispose() => _watch.Dispose();
+    public void Dispose() => _watch?.Dispose();
 }

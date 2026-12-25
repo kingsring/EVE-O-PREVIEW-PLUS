@@ -21,6 +21,8 @@ internal sealed class CompatibilityOverlayRenderer : Canvas, IOverlayRenderer
     private readonly Image _stats = new() { IsHitTestVisible = false, Stretch = Stretch.Fill };
     private readonly Border _progress = new() { IsHitTestVisible = false, IsVisible = false };
     private readonly Image _lamp = new() { IsHitTestVisible = false, Stretch = Stretch.Fill };
+    private readonly Image _focus = new() { IsHitTestVisible = false, Stretch = Stretch.Fill };
+    private PreviewRect _focusBounds;
     private PreviewRect _lampBounds;
     private OverlayScene _scene = new();
     private PreviewSize _size;
@@ -51,6 +53,7 @@ internal sealed class CompatibilityOverlayRenderer : Canvas, IOverlayRenderer
     {
         if (_size == size) return;
         _size = size;
+        Replace(_focus, ref _focusBounds, FocusAsset.Draw(_scene, size));
         Replace(_lamp, ref _lampBounds, LampAsset.Draw(_scene.Lamp, size));
         UpdateAssets(true, true);
         UpdateScale();
@@ -63,6 +66,12 @@ internal sealed class CompatibilityOverlayRenderer : Canvas, IOverlayRenderer
             || _scene.Title != scene.Title || _scene.Subtitle != scene.Subtitle || _scene.TitlePosition != scene.TitlePosition
             || _scene.SubtitlePlacement != scene.SubtitlePlacement || _scene.SubtitleFontSize != scene.SubtitleFontSize
             || _scene.ShowTitle != scene.ShowTitle || _scene.CycleSkipped != scene.CycleSkipped;
+        if (FocusAsset.Changed(_scene, scene))
+        {
+            if (_scene.Focus == null) Children.Insert(0, _focus);
+            Replace(_focus, ref _focusBounds, FocusAsset.Draw(scene, _size));
+            if (scene.Focus == null) Children.Remove(_focus);
+        }
         if (_scene.Lamp != scene.Lamp)
         {
             if (_scene.Lamp == null) Children.Add(_lamp);
@@ -85,6 +94,7 @@ internal sealed class CompatibilityOverlayRenderer : Canvas, IOverlayRenderer
     private void UpdateScale()
     {
         _scale = _topLevel?.RenderScaling ?? 1;
+        Position(_focus, _focusBounds);
         Position(_lamp, _lampBounds);
         Width = Math.Max(0, _size.Width) / _scale;
         Height = Math.Max(0, _size.Height) / _scale;
@@ -108,7 +118,7 @@ internal sealed class CompatibilityOverlayRenderer : Canvas, IOverlayRenderer
             _progress.IsVisible = false;
             return;
         }
-        if (!_progress.IsVisible) Children.Insert(3, _progress);
+        if (!_progress.IsVisible) Children.Insert(_scene.Focus == null ? 3 : 4, _progress);
         _progress.IsVisible = true;
         _progress.Width = _size.Width / _scale;
         _progress.Height = _size.Height / _scale;
@@ -157,6 +167,6 @@ internal sealed class CompatibilityOverlayRenderer : Canvas, IOverlayRenderer
         if (_disposed) return;
         _disposed = true;
         if (_topLevel != null) _topLevel.ScalingChanged -= ScalingChanged;
-        foreach (var image in new[] { _title, _stats, _lamp }) { (image.Source as Bitmap)?.Dispose(); image.Source = null; }
+        foreach (var image in new[] { _title, _stats, _lamp, _focus }) { (image.Source as Bitmap)?.Dispose(); image.Source = null; }
     }
 }

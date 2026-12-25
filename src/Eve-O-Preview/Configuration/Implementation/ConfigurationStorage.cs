@@ -55,6 +55,15 @@ namespace EveOPreview.Configuration.Implementation
             _globalEvents = globalEvents;
 
             CurrentProfile = profileManager.GetDefaultProfileLocation();
+            if(UserStore.Current is { Exists:true } store)
+            {
+                string path=Path.Combine(store.Data,UserStore.Selected);
+                if(File.Exists(path))
+                {
+                    string selected=(string)JObject.Parse(File.ReadAllText(path))["Name"];
+                    CurrentProfile=profileManager.ProfileLocations.FirstOrDefault(p=>p.FriendlyName==selected) ?? CurrentProfile;
+                }
+            }
 
         }
 
@@ -86,6 +95,12 @@ namespace EveOPreview.Configuration.Implementation
                     candidate.ApplyRestrictions();
                     JsonConvert.PopulateObject(JsonConvert.SerializeObject(candidate), _thumbnailConfiguration, jsonSerializerSettings);
                     _thumbnailConfiguration.SelectCycleSkipProfile(CurrentProfile.FullPath);
+                    if(UserStore.Current is { Exists:true } store)
+                    {
+                        try { UserStore.Atomic(Path.Combine(store.Data,UserStore.Selected),
+                            JsonConvert.SerializeObject(new {Name=CurrentProfile.FriendlyName})); }
+                        catch(Exception e) { _logger.Warning(e,"Cannot remember selected profile"); }
+                    }
                     // The candidate is committed. A subscriber failure must not report a
                     // failed load and roll the selected path back while retaining these settings.
                     try { _mediator.Send(new RefreshHotkeys()).GetAwaiter().GetResult(); }

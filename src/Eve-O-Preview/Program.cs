@@ -66,7 +66,14 @@ namespace EveOPreview
             }
             else
             {
-                SetupLogger(args);
+                if (ReleaseUpdate.Forward(args)) return;
+                var local=Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
+                try
+                {
+                    UserStore.Current=new UserStore(ReleaseUpdate.Base(ReleaseUpdate.Install),local);
+                    SetupLogger(args);
+                }
+                catch(Exception e) { ShowStartupError(0,e.Message,"无法打开用户目录",16); return; }
                 using var logLifetime = Log.Logger as IDisposable;
                 ExceptionHandler handler = new ExceptionHandler();
                 handler.SetupClrExceptionHandler();
@@ -94,6 +101,15 @@ namespace EveOPreview
                     .SetupWithClassicDesktopLifetime(args);
                 handler.SetupDispatcherExceptionHandler();
                 var lifetime = (ClassicDesktopStyleApplicationLifetime)Avalonia.Application.Current.ApplicationLifetime;
+                lifetime.ShutdownMode = Avalonia.Controls.ShutdownMode.OnExplicitShutdown;
+                try { DataWindow.Initialize(UserStore.Current,local); }
+                catch (OperationCanceledException) { return; }
+                catch (Exception e)
+                {
+                    Log.Error(e,"User data preparation failed");
+                    ShowStartupError(0,e.Message+"\n原有数据未删除。请检查数据目录或备份。\n"+UserStore.Current.Root,"无法载入用户数据",16);
+                    return;
+                }
                 lifetime.ShutdownMode = Avalonia.Controls.ShutdownMode.OnMainWindowClose;
                 using var inputEvents = new WindowsGlobalPointerInput(Log.Logger);
                 using var container = CreateApplicationContainerBuilder(Log.Logger, inputEvents, lifetime).Build();
@@ -103,7 +119,13 @@ namespace EveOPreview
                 
                 DebuggerSidecar.LaunchTheSideCar();
 
+                Avalonia.Threading.Dispatcher.UIThread.Post(()=>
+                {
+                    ReleaseUpdate.Ready();
+                    UserStore.Current.ConfirmVersion();
+                },Avalonia.Threading.DispatcherPriority.Background);
                 lifetime.Start(args);
+                if(DataWindow.RestartId!=null) ReleaseUpdate.Restart(DataWindow.RestartId);
             }
         }
 
@@ -164,7 +186,7 @@ namespace EveOPreview
 
             var fileLogger = new LoggerConfiguration()
                 .MinimumLevel.Is(minimumLevel)
-                .WriteTo.File("logs/EVE-O Preview Plus Log-.txt",
+                .WriteTo.File(Path.Combine(UserStore.Current.Root,"Logs","EVE-O Preview Plus Log-.txt"),
                     rollingInterval: RollingInterval.Day,
                     retainedFileCountLimit: 7,
                     fileSizeLimitBytes: 10 * 1024 * 1024,
@@ -181,6 +203,9 @@ namespace EveOPreview
 
             Log.Logger.Information("Logger initialized. Application arguments: {Arguments}", string.Join(", ", args ?? Array.Empty<string>()));
         }
+
+        [System.Runtime.InteropServices.DllImport("user32.dll",EntryPoint="MessageBoxW",CharSet=System.Runtime.InteropServices.CharSet.Unicode,ExactSpelling=true)]
+        internal static extern int ShowStartupError(nint owner,string text,string caption,uint flags);
 
         private static Mutex GetInstanceToken()
         {
@@ -239,7 +264,10 @@ namespace EveOPreview
             builder.RegisterMediatR(mediatrConfig);
 
             // Configuration services
-            builder.RegisterType<ProfileManager>().As<IProfileManager>().SingleInstance();
+            if (UserStore.Current is { Exists:true } store)
+                builder.Register(ctx=>new ProfileManager(logger,ctx.Resolve<IMediator>(),Path.Combine(store.Data,"Profiles")))
+                    .As<IProfileManager>().SingleInstance();
+            else builder.RegisterType<ProfileManager>().As<IProfileManager>().SingleInstance();
             builder.RegisterType<ConfigurationStorage>().As<IConfigurationStorage>().SingleInstance();
             builder.RegisterType<AppConfig>().As<IAppConfig>().SingleInstance();
             builder.RegisterType<ThumbnailConfiguration>().As<IThumbnailConfiguration>().SingleInstance();
