@@ -36,7 +36,9 @@ internal sealed class RadarWindow : Window
     internal void ToggleFloating()
     {
         if (Floating!=null) { ShowFull(); return; }
-        var screen=Screens.ScreenFromPoint(Position)??Screens.Primary;
+        bool custom=_options.FloatingAnchor==5 && _options.FloatingX.HasValue && _options.FloatingY.HasValue;
+        var saved=custom?new PixelPoint(_options.FloatingX.Value,_options.FloatingY.Value):Position;
+        var screen=Screens.ScreenFromPoint(saved)??Screens.Primary;
         if (screen==null) return;
         var area=screen.WorkingArea;
         double scale=screen.Scaling;
@@ -46,15 +48,26 @@ internal sealed class RadarWindow : Window
         int anchor=_options.FloatingAnchor;
         int x=anchor is 1 or 3 ? area.Right-w-gap : area.X+gap;
         int y=anchor is 2 or 3 ? area.Bottom-h-gap : area.Y+gap;
-        if (anchor==4)
+        if (anchor==4 || custom)
         {
-            x=Math.Clamp(Position.X,area.X,Math.Max(area.X,area.Right-w));
-            y=Math.Clamp(Position.Y,area.Y,Math.Max(area.Y,area.Bottom-h));
+            x=Math.Clamp(saved.X,area.X,Math.Max(area.X,area.Right-w));
+            y=Math.Clamp(saved.Y,area.Y,Math.Max(area.Y,area.Bottom-h));
         }
         try
         {
             Floating=new(new System.Drawing.Point(x,y),new System.Drawing.Size(w,h),scale,_options.RadarOpacity);
             Floating.Failed+=Error;
+            Floating.Dropped+=point=>{
+                var target=Screens.ScreenFromPoint(new PixelPoint(point.X+w/2,point.Y+h/2))??screen;
+                var bounds=target.WorkingArea;
+                point.X=Math.Clamp(point.X,bounds.X,Math.Max(bounds.X,bounds.Right-w));
+                point.Y=Math.Clamp(point.Y,bounds.Y,Math.Max(bounds.Y,bounds.Bottom-h));
+                Floating.MoveTo(point);
+                _options.FloatingX=point.X;
+                _options.FloatingY=point.Y;
+                _options.FloatingAnchor=5;
+                _save();
+            };
             if (_frame!=null) Refresh(_frame);
             Hide();
             _save();
@@ -157,24 +170,24 @@ internal sealed class RadarPanel : UserControl
         int[] widths=[180,240,320,400];
         var sizePicker=new ComboBox { Width=98,ItemsSource=widths.Select(w=>w+" px").ToArray(),
             SelectedIndex=Array.IndexOf(widths,options.FloatingWidth),Margin=new Thickness(0,2,5,2) };
-        var corner=new ComboBox { Width=118,ItemsSource=new[]{"左上角","右上角","左下角","右下角","窗口原位"},
-            SelectedIndex=Math.Clamp(options.FloatingAnchor,0,4),Margin=new Thickness(0,2,5,2) };
+        var corner=new ComboBox { Width=118,ItemsSource=new[]{"左上角","右上角","左下角","右下角","窗口原位","自定义位置"},
+            SelectedIndex=Math.Clamp(options.FloatingAnchor,0,5),Margin=new Thickness(0,2,5,2) };
         sizePicker.SelectionChanged+=(_,_)=>{ if(sizePicker.SelectedIndex>=0) { options.FloatingWidth=widths[sizePicker.SelectedIndex]; save(); } };
         corner.SelectionChanged+=(_,_)=>{ options.FloatingAnchor=corner.SelectedIndex; save(); };
         _syncControls=()=>{
             scope.SelectedIndex=options.WholeRegion?2:options.WholeConstellation?1:0;
             sizePicker.SelectedIndex=Array.IndexOf(widths,options.FloatingWidth);
-            corner.SelectedIndex=Math.Clamp(options.FloatingAnchor,0,4);
+            corner.SelectedIndex=Math.Clamp(options.FloatingAnchor,0,5);
             int index=Array.IndexOf(_regionIds,options.RegionId);
             if(index>=0) _region.SelectedIndex=index;
         };
         var mini=Look.Button("悬浮模式",toggle,true);
-        ToolTip.SetTip(mini,"透明置顶，点击穿透。悬停查看安全分和实时敌情，移开自动隐藏，从托盘切回完整雷达。");
+        ToolTip.SetTip(mini,"透明置顶，左键穿透，按住右键拖动并松开保存。悬停查看安全分和实时敌情，移开自动隐藏，从托盘切回完整雷达。");
         var top = new StackPanel { Margin=new Thickness(12,8),Spacing=5,Children={
             Look.Row(mini,Look.Button("跟随角色",()=>{
                 options.Center=""; options.Pinned=false; options.FollowPilot=""; options.RegionId=0;
                 _system.Text=""; _center=""; _hint.Text=""; save();
-            }),sizePicker,corner,Look.Label("再次点击悬浮模式可切回独立窗口",12,"#93AABE")),
+            }),sizePicker,corner,Look.Label("悬浮时按住右键拖动，松开保存位置",12,"#93AABE")),
             Look.Row(scope,_region,_system,Look.Button("定位",Choose,true),Look.Button("−",()=>Zoom(.8)),Look.Button("+",()=>Zoom(1.25)),
                 Look.Button("适配",Fit),Look.Button("居中",FocusCenter),Look.Button("布局",()=>{ _edit=!_edit; _hint.Text=_edit?"拖动节点调整位置，松开自动保存":""; }),
                 Look.Button("重排",()=>{options.Layouts.Remove(_key); _key=""; save(); }),

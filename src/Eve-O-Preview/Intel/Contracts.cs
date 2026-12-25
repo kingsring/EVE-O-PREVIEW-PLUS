@@ -66,6 +66,8 @@ public sealed class IntelOptions
     [System.Text.Json.Serialization.JsonIgnore]
     public string Center { get; set; } = "";
     public int FloatingWidth { get; set; } = 240;
+    public int? FloatingX { get; set; }
+    public int? FloatingY { get; set; }
     public int FloatingAnchor { get; set; } = 1;
     public double RadarWidth { get; set; } = 650;
     public double RadarHeight { get; set; } = 500;

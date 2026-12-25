@@ -14,6 +14,7 @@ namespace EveOPreview;
 
 internal sealed record ReleaseUpdate(string Tag,string Name,long Size,string Digest)
 {
+    internal string Notes { get; init; } = "";
     internal const string Exe="EVE-O Preview Plus.exe";
     private const string Repo="kingsring/EVE-O-PREVIEW-PLUS";
     internal const string Releases="https://github.com/"+Repo+"/releases/latest";
@@ -41,7 +42,7 @@ internal sealed record ReleaseUpdate(string Tag,string Name,long Size,string Dig
                 throw new InvalidDataException("GitHub 未提供 SHA-256，已停止自动更新");
             long size=a.GetProperty("size").GetInt64();
             if(size<=0 || size>1024L*1024*1024) throw new InvalidDataException("发行包大小异常");
-            return new(tag,name,size,digest.GetString()[7..]);
+            return new(tag,name,size,digest.GetString()[7..]) { Notes=obj.TryGetProperty("body",out var body)?body.GetString()??"":"" };
         }
         throw new InvalidDataException("没有找到 Windows x64 发行包");
     }

@@ -135,6 +135,11 @@ public sealed partial class WorkspaceView : UserControl, IDisposable
             pageId = _theme.Legacy ? "General" : "Overview";
         if (!_theme.Legacy && pageId == "Overlay") { _previewTab = "Titles"; pageId = "Previews"; }
         if (!_theme.Legacy && pageId is "Thumbnail" or "Zoom") { _previewTab = "Layout"; pageId = "Previews"; }
+        if (!_theme.Legacy && _modules.FirstOrDefault(m => m.Id == pageId)?.OpenWindow is {} open)
+        {
+            open();
+            return;
+        }
         _pageId = pageId;
         _query = "";
         if (_search is not null) _search.Text = L("");
@@ -269,12 +274,20 @@ public sealed partial class WorkspaceView : UserControl, IDisposable
         ToolTip.SetTip(exit, L("Quit EVE-O Preview Plus and stop all previews"));
         Grid.SetColumn(exit, 1); utilities.Children.Add(exit);
         bottom.Children.Add(utilities);
-        _versionLabel = Text("", 9, _theme.Muted);
+        _versionLabel = Text("", 11, _theme.Muted);
         _versionLabel.Name = "application-version";
         bottom.Children.Add(_versionLabel);
+        _updateLink = null;
+        if (!_theme.Legacy && _modules.Any(m => m.Id == "Updates"))
+        {
+            _updateLink = ActionButton(_updateText, () => Navigate("Updates"), "updates-status");
+            _updateLink.Padding = new Thickness(6,3);
+            _updateLink.FontSize = 11;
+            bottom.Children.Add(_updateLink);
+        }
         DockPanel.SetDock(bottom, Dock.Bottom);
         dock.Children.Add(bottom);
-        var nav = new StackPanel { Spacing = 4 };
+        var nav = new StackPanel { Spacing = _theme.Legacy ? 4 : 2 };
         if (_theme.Legacy)
         {
             AddNav(nav, "General", "General", "sliders");
@@ -293,20 +306,47 @@ public sealed partial class WorkspaceView : UserControl, IDisposable
         {
             nav.Children.Add(Text("WORKSPACE", 9, _theme.Muted, true, margin: new Thickness(12, 0, 0, 10)));
             AddNav(nav, "Overview", "Overview", "overview");
-            if (_modules.FirstOrDefault(m => m.Id == "Intel") is {} intel)
-                AddNav(nav,intel.Id,intel.Title,"chart");
+            void Section(string title) => nav.Children.Add(Text(title, 10, _theme.Muted, true, margin: new Thickness(12,10,0,4)));
+            void Module(string id, string icon)
+            {
+                if (_modules.FirstOrDefault(m => m.Id == id) is {} module)
+                    AddNav(nav, id, module.Title, icon);
+            }
             AddNav(nav, "Clients", "Clients", "clients");
             AddNav(nav, "Previews", "Previews & layout", "preview");
             if (_modules.FirstOrDefault(module => module.Id == "Dps") is { } augments)
-                AddNav(nav, augments.Id, augments.Title, "chart");
+                AddNav(nav, augments.Id, "Combat statistics", "chart");
+            Module("Regions","preview");
+            if (_modules.Any(m => m.Id == "Intel"))
+            {
+                Section("INTELLIGENCE");
+                Module("Intel","chart");
+                Module("Channels","overlay");
+                Module("Risk","performance");
+            }
+            Section("PERSONALIZE");
+            Module("Focus","preview");
             AddNav(nav, "Switching", "Switching & hotkeys", "cycle");
             AddNav(nav, "FpsAudio", "Performance & audio", "performance");
-            nav.Children.Add(Text("PERSONALIZE", 9, _theme.Muted, true, margin: new Thickness(12, 23, 0, 8)));
             AddNav(nav, "Appearance", "Appearance", "theme");
+            if (_modules.Any(m => m.Id == "Updates"))
+            {
+                Section("SYSTEM");
+                Module("Data","sliders");
+                Module("Updates","cycle");
+            }
         }
-        foreach (var module in _modules.Where(m => !_navigation.ContainsKey(m.Id) && (!_theme.Legacy || m.Id!="Intel"))) AddNav(nav, module.Id, module.Title, "overview");
+        foreach (var module in _modules.Where(m => !_navigation.ContainsKey(m.Id) && (!_theme.Legacy || !WorkspaceModules.ReservedIds.Contains(m.Id)))) AddNav(nav, module.Id, module.Title, "overview");
         dock.Children.Add(new ScrollViewer { Content = nav, HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled });
         return new Border { Background = B(_theme.Sidebar), BorderBrush = B(_theme.Border), BorderThickness = new Thickness(0, 0, 1, 0), Child = dock };
+    }
+
+    private Button? _updateLink;
+    private string _updateText = "";
+    public void UpdateStatus(string status, bool newer)
+    {
+        _updateText = (newer ? "● NEW  " : "") + status;
+        if (_updateLink != null) _updateLink.Content = _updateText;
     }
 
     private void AddNav(Panel parent, string id, string title, string icon, bool planned = false)
@@ -323,7 +363,7 @@ public sealed partial class WorkspaceView : UserControl, IDisposable
         var button = ActionButton(line, () => Navigate(id), "nav-" + id);
         button.HorizontalAlignment = HorizontalAlignment.Stretch;
         button.HorizontalContentAlignment = HorizontalAlignment.Stretch;
-        button.Padding = new Thickness(10, 9);
+        button.Padding = new Thickness(10, _theme.Legacy ? 9 : 5);
         button.BorderThickness = new Thickness(0);
         AutomationProperties.SetName(button, L(title) + (planned ? L(", planned feature") : ""));
         _navigation[id] = button;
@@ -401,7 +441,7 @@ public sealed partial class WorkspaceView : UserControl, IDisposable
     private void UpdateHeader()
     {
         if (_theme.Legacy) { UpdateLegacyHeader(); return; }
-        _versionLabel.Text = L(string.IsNullOrWhiteSpace(_snapshot.Version) ? "EVE-O Preview Plus" : "EVE-O Preview Plus  \u00b7  " + _snapshot.Version);
+        _versionLabel.Text = "EVE-O Preview Plus  v" + typeof(WorkspaceView).Assembly.GetName().Version!.ToString(3);
         _profileCard.BorderBrush = ProfileAccent();
         ToolTip.SetTip(_profilePicker, F($"Active profile: {_snapshot.ProfileName}"));
         _settingProfile = true;

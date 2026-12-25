@@ -31,6 +31,22 @@ public sealed class UserStoreTests : IDisposable
         Write(Legacy,UserStore.Global,"{\"Theme\":\"Dark\"}");
     }
     [Fact]
+    public void NotesArePlainText()
+    {
+        Assert.Equal("Changes\nRadar and guide",UpdateMonitor.PlainNotes("## Changes\n**Radar** and [guide](https://example.org)"));
+    }
+
+    [Fact]
+    public void UpdateScheduleHandlesRestartAndClockRollback()
+    {
+        var now=DateTimeOffset.UtcNow;
+        Assert.Equal(TimeSpan.Zero,UpdateMonitor.Remaining(null,now));
+        Assert.Equal(TimeSpan.FromHours(22),UpdateMonitor.Remaining(now.AddHours(-2),now));
+        Assert.Equal(TimeSpan.Zero,UpdateMonitor.Remaining(now.AddDays(-1),now));
+        Assert.Equal(TimeSpan.Zero,UpdateMonitor.Remaining(now.AddHours(1),now));
+    }
+
+    [Fact]
     public void IndependentSeriesPreservesLegacyProfile()
     {
         var store=new UserStore(App,Local);

@@ -10,13 +10,12 @@ using Avalonia.Threading;
 
 namespace EveOPreview.Intel;
 
-// A nonactivating, layered tool window. Windows sends mouse input to the game underneath;
-// polling only the desktop cursor lets the user inspect a node without capturing input.
+// Keep the layered window click-through. Only claim right gestures starting on the visible radar.
 internal sealed class FloatingRadar : IDisposable
 {
     private const uint Styles=0x08000000|0x00080000|0x80|0x20|0x08;
     private readonly DispatcherTimer _timer=new() { Interval=TimeSpan.FromMilliseconds(65) };
-    private readonly Point _origin;
+    private Point _origin;
     private readonly Size _size;
     private readonly float _dpi;
     private readonly byte _opacity;
@@ -39,11 +38,21 @@ internal sealed class FloatingRadar : IDisposable
         Handle=CreateWindowExW(Styles,"STATIC","EVE-O Preview Plus · 浮动雷达",0x80000000,
             position.X,position.Y,size.Width,size.Height,0,0,0,0);
         if(Handle==0) throw new Win32Exception();
+        _hookCallback=Hook;
+        _hook=SetWindowsHookExW(14,_hookCallback,GetModuleHandleW(null),0);
+        if(_hook==0)
+        {
+            var error=new Win32Exception();
+            DestroyWindow(Handle);
+            Handle=0;
+            throw error;
+        }
         _timer.Tick+=(_,_)=>{
             if (Handle==0 || !GetCursorPos(out Point cursor)) return;
-            cursor.Offset(-_origin.X,-_origin.Y);
             try
             {
+                if(_dragging) { Drag(cursor); return; }
+                cursor.Offset(-_origin.X,-_origin.Y);
                 Inspect(cursor);
                 if(Details?.Content is Avalonia.Controls.ScrollViewer view && ++_scrollTicks>38)
                 {
@@ -59,6 +68,74 @@ internal sealed class FloatingRadar : IDisposable
         };
     }
 
+    internal event Action<Point> Dropped;
+    private delegate nint MouseHook(int code,nint message,nint data);
+    private readonly MouseHook _hookCallback;
+    private nint _hook;
+    private bool _claimed,_dragging;
+    private Point _offset,_start;
+    private nint Hook(int code,nint message,nint data)
+    {
+        // Keep the low-level callback short. Rendering and saving run after it returns.
+        if(code>=0 && (message==0x204 || message==0x205))
+        {
+            var p=new Point(Marshal.ReadInt32(data),Marshal.ReadInt32(data,4));
+            if(RightButton(message==0x204,p)) return 1;
+        }
+        return CallNextHookEx(0,code,message,data);
+    }
+
+    internal bool RightButton(bool down,Point p)
+    {
+        if(down)
+        {
+            if(!_timer.IsEnabled || !new Rectangle(_origin,_size).Contains(p)) return false;
+            _claimed=true;
+        }
+        else if(!_claimed) return false;
+        else _claimed=false;
+        Dispatcher.UIThread.Post(()=>{
+            if(Handle==0) return;
+            try
+            {
+                if(down)
+                {
+                    _start=_origin;
+                    _offset=new Point(p.X-_origin.X,p.Y-_origin.Y);
+                    _dragging=true;
+                    Details?.Close();
+                    _hover="";
+                    _timer.Interval=TimeSpan.FromMilliseconds(16);
+                }
+                else if(_dragging)
+                {
+                    Drag(p);
+                    _dragging=false;
+                    _timer.Interval=TimeSpan.FromMilliseconds(65);
+                    if(_origin!=_start) Dropped?.Invoke(_origin);
+                    Inspect(new Point(p.X-_origin.X,p.Y-_origin.Y));
+                }
+            }
+            catch(Exception ex) { Failed?.Invoke(ex.Message); }
+        },DispatcherPriority.Input);
+        return true;
+    }
+
+    private void Drag(Point p)=>MoveTo(new Point(p.X-_offset.X,p.Y-_offset.Y));
+    internal void MoveTo(Point point)
+    {
+        if(point==_origin) return;
+        if(!SetWindowPos(Handle,0,point.X,point.Y,0,0,0x0001|0x0004|0x0010))
+            throw new Win32Exception();
+        _origin=point;
+    }
+
+    [DllImport("user32.dll",SetLastError=true)] private static extern bool SetWindowPos(nint hwnd,nint after,int x,int y,int w,int h,uint flags);
+    [DllImport("user32.dll",SetLastError=true)] private static extern nint SetWindowsHookExW(int id,MouseHook callback,nint module,uint thread);
+    [DllImport("user32.dll")] private static extern bool UnhookWindowsHookEx(nint hook);
+    [DllImport("user32.dll")] private static extern nint CallNextHookEx(nint hook,int code,nint message,nint data);
+    [DllImport("kernel32.dll",CharSet=CharSet.Unicode,ExactSpelling=true)] private static extern nint GetModuleHandleW(string name);
+
     private bool _inside;
     private HourHeat _heat;
     private Report[] _departed=[];
@@ -69,7 +146,7 @@ internal sealed class FloatingRadar : IDisposable
 
     private void UpdateDetails()
     {
-        if(Handle==0) return;
+        if(Handle==0 || _dragging) return;
         var cursor=Point.Round(_cursor);
         var name=_hover;
         if(!_alerts.ContainsKey(name) && !_departed.Any(r=>r.System==name)) { Details?.Close(); return; }
@@ -324,6 +401,7 @@ internal sealed class FloatingRadar : IDisposable
     public void Dispose()
     {
         _timer.Stop();
+        if(_hook!=0) { UnhookWindowsHookEx(_hook); _hook=0; }
         Details?.Close();
         if(Handle!=0) { DestroyWindow(Handle); Handle=0; }
     }

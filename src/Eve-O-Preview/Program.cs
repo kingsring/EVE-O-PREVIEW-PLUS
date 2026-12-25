@@ -148,6 +148,21 @@ namespace EveOPreview
                 // Network availability is separate from executable/resource validation.
                 builder.RegisterInstance(new ValidationPortraitProvider()).As<IWorkspacePortraitProvider>();
                 using var container = builder.Build();
+                UserStore.Current=new UserStore(root,root);
+                UserStore.Current.Activate(null);
+                var live=Environment.GetCommandLineArgs().Contains("--exercise-updates");
+                if(live)
+                {
+                    var preferences=container.Resolve<ApplicationPreferences>();
+                    if(!Path.GetFullPath(preferences.FilePath).StartsWith(root+Path.DirectorySeparatorChar,StringComparison.OrdinalIgnoreCase))
+                        throw new InvalidOperationException("Expected isolated settings");
+                    string map=Intel.IntelWorker.StaticFile(AppContext.BaseDirectory);
+                    string maps=Directory.CreateDirectory(Path.Combine(root,"StaticData")).FullName;
+                    File.Copy(map,Path.Combine(maps,Path.GetFileName(map)));
+                    File.Copy(Path.Combine(AppContext.BaseDirectory,"StaticData","current.json"),Path.Combine(maps,"current.json"));
+                    preferences.SetTheme("Light");
+                    preferences.SetLanguage("zh-Hans");
+                }
                 var form = (WorkspaceWindow)container.Resolve<IMainFormView>();
                 form.ShowActivated = false;
                 form.Show();
@@ -159,6 +174,61 @@ namespace EveOPreview
                 workspace.Arrange(new Avalonia.Rect(0, 0, 1180, 800));
                 using var bitmap = new Avalonia.Media.Imaging.RenderTargetBitmap(new PixelSize(1180, 800));
                 bitmap.Render(workspace);
+                var buttons=Avalonia.VisualTree.VisualExtensions.GetVisualDescendants(workspace).OfType<Avalonia.Controls.Button>().ToArray();
+                foreach(var id in new[]{"Intel","Channels","Risk","Focus","Data","Updates"})
+                    if(!buttons.Any(b=>b.Name=="nav-"+id)) throw new InvalidOperationException("Missing navigation: "+id);
+                if(live)
+                {
+                    buttons.Single(b=>b.Name=="nav-Intel").RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Avalonia.Controls.Button.ClickEvent));
+                    Avalonia.Threading.Dispatcher.UIThread.RunJobs();
+                    if(!Avalonia.VisualTree.VisualExtensions.GetVisualDescendants(workspace).OfType<Intel.RadarPanel>().Any())
+                        throw new InvalidOperationException("Radar did not open");
+                    var controls=Avalonia.VisualTree.VisualExtensions.GetVisualDescendants(workspace).ToList();
+                    var input=controls.OfType<Avalonia.Controls.TextBox>().Single(b=>b.Watermark=="中心星系");
+                    var locate=controls.OfType<Avalonia.Controls.Button>().Single(b=>b.Content as string=="定位");
+                    using var radarTimeout=new CancellationTokenSource(TimeSpan.FromSeconds(25));
+                    var probe=new Avalonia.Threading.DispatcherTimer { Interval=TimeSpan.FromMilliseconds(400) };
+                    bool ready=false;
+                    probe.Tick+=(_,_)=>{
+                        if(controls.OfType<Avalonia.Controls.TextBlock>().Any(t=>t.Text?.Contains("范围内")==true))
+                        {
+                            ready=true;
+                            radarTimeout.Cancel();
+                            return;
+                        }
+                        input.Text="Jita";
+                        locate.RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Avalonia.Controls.Button.ClickEvent));
+                    };
+                    probe.Start();
+                    Avalonia.Threading.Dispatcher.UIThread.MainLoop(radarTimeout.Token);
+                    probe.Stop();
+                    if(!ready) throw new InvalidOperationException("Map did not load");
+                    bitmap.Render(workspace);
+                    using var image=File.Open("radar-"+Guid.NewGuid().ToString("N")+".png",FileMode.CreateNew);
+                    bitmap.Save(image);
+                }
+                buttons.Single(b=>b.Name=="nav-Updates").RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Avalonia.Controls.Button.ClickEvent));
+                Avalonia.Threading.Dispatcher.UIThread.RunJobs();
+                if(!Avalonia.VisualTree.VisualExtensions.GetVisualDescendants(workspace).OfType<Avalonia.Controls.Button>().Any(b=>b.Name=="check-now"))
+                    throw new InvalidOperationException("Update page did not open");
+                bitmap.Render(workspace);
+                if(live)
+                {
+                    using var limit=new CancellationTokenSource(TimeSpan.FromSeconds(36));
+                    var poll=new Avalonia.Threading.DispatcherTimer { Interval=TimeSpan.FromMilliseconds(250) };
+                    poll.Tick+=(_,_)=>{
+                        if(File.Exists(Path.Combine(UserStore.Current.Root,"update-check.json"))) limit.Cancel();
+                    };
+                    poll.Start();
+                    Avalonia.Threading.Dispatcher.UIThread.MainLoop(limit.Token);
+                    poll.Stop();
+                    Avalonia.Threading.Dispatcher.UIThread.RunJobs();
+                    bitmap.Render(workspace);
+                    using(var output=File.Open("workspace-"+Guid.NewGuid().ToString("N")+".png",FileMode.CreateNew))
+                        bitmap.Save(output);
+                    if(!File.Exists(Path.Combine(UserStore.Current.Root,"update-check.json")))
+                        throw new InvalidOperationException("No update check result");
+                }
                 form.Dispose();
                 Console.WriteLine("Workspace startup validation passed (configuration, native window, UI resources, rendering and disposal).");
             }

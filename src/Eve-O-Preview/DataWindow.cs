@@ -26,6 +26,8 @@ internal sealed class DataWindow : Window
     private DataPart Selected=>(_settings.IsChecked==true?DataPart.Settings:0)|(_profiles.IsChecked==true?DataPart.Profiles:0)|
         (_combat.IsChecked==true?DataPart.Combat:0)|(_intel.IsChecked==true?DataPart.Intel:0);
     internal static string RestartId;
+    private readonly Action<ReleaseUpdate> _install;
+    internal void Install(ReleaseUpdate release)=>_install(release);
     internal DataWindow(UserStore store)
     {
         _store=store;
@@ -165,16 +167,20 @@ internal sealed class DataWindow : Window
         b.Add(Look.Label("版本更新 · "+UserStore.Version.ToString(3),19));
         var update=Look.Label("从 GitHub 官方项目检查正式发行版本。下载后校验 SHA-256 和启动自检。",13,"#ABC2D9");
         ReleaseUpdate release=null;
-        var download=Look.Button("下载并更新",()=>Run(async()=>{
+        _install=chosen=>Run(async()=>{
+            var verified=await ReleaseUpdate.Check(_stop.Token);
+            if(verified.Tag!=chosen.Tag || verified.Digest!=chosen.Digest || !verified.Newer)
+                throw new InvalidDataException("发行信息已变化，请重新检查。");
             var progress=new Progress<string>(text=>_status.Text=text);
-            string id=await release.Stage(progress,_stop.Token);
+            string id=await verified.Stage(progress,_stop.Token);
             await Task.Run(store.Backup);
             RestartId=id;
             _status.Text="新版已就绪，退出后切换版本。";
             _busy=false;
             Close();
             exit();
-        }),true);
+        });
+        var download=Look.Button("下载并更新",()=>Install(release),true);
         download.IsEnabled=false;
         b.Add(update);
         b.Add(Look.Row(Look.Button("检查更新",()=>Run(async()=>{

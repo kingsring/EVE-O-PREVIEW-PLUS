@@ -6,6 +6,7 @@ namespace EveOPreview.UI;
 public sealed record WorkspaceModule(string Id, string Title, string Description,
     Func<IWorkspaceBackend, Control> CreateView, IWorkspaceModuleDrafts? Drafts = null)
 {
+    public Action? OpenWindow { get; init; }
     public IReadOnlyList<WorkspaceModuleSearchTarget> SearchTargets { get; init; } = [];
 }
 
@@ -25,5 +26,5 @@ public interface IWorkspaceLiveModule
 public static class WorkspaceModules
 {
     // Planned modules intentionally have no credential, network or simulated data operations.
-    public static IReadOnlyList<string> ReservedIds { get; } = new[] { "Characters", "Dps", "Intel" };
+    public static IReadOnlyList<string> ReservedIds { get; } = new[] { "Characters", "Dps", "Intel", "Channels", "Risk", "Focus", "Data", "Updates" };
 }

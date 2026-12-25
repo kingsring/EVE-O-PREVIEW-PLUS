@@ -27,6 +27,7 @@ public sealed class WorkspaceWindow : Window, IMainFormView, IAsyncSettingsView,
     private readonly TrayIcon _tray;
     private readonly Services.FocusTracker _focusTracker;
     private DataWindow _dataWindow;
+    private readonly UpdateMonitor _updates;
     private readonly Intel.IntelController _intel;
     private readonly WorkspaceView _workspace;
     private readonly ApplicationPreferences _preferences;
@@ -55,17 +56,31 @@ public sealed class WorkspaceWindow : Window, IMainFormView, IAsyncSettingsView,
         var modules=new List<WorkspaceModule>();
         if(combatLogs!=null) modules.Add(CombatLogView.CreateModule());
         modules.Add(RegionsView.CreateModule());
+        void Shortcut(string id,string label,string alias,Action action)
+        {
+            modules.Add(new WorkspaceModule(id,label,alias,_=>new Border()) {
+                OpenWindow=action,SearchTargets=[new(id,label,[label,alias],()=>{})]
+            });
+        }
         Action data=null;
         _windowsSession = new WindowsSessionLifetime(EndWindowsSession, logger);
         var menu = new NativeMenu();
         AddMenu(menu, "Open EVE-O Preview Plus", RestoreWorkspace);
         if(UserStore.Current is { Exists:true } store)
+        {
             AddMenu(menu,"数据管理与更新",data=()=>{
                 if(_dataWindow!=null) { _dataWindow.Activate(); return; }
                 _dataWindow=new DataWindow(store,RequestApplicationExit);
                 _dataWindow.Closed+=(_,_)=>_dataWindow=null;
                 _dataWindow.Show();
             });
+            Shortcut("Data","数据管理与备份","Backup / Restore",data);
+            _updates=new UpdateMonitor(store.Root);
+            modules.Add(new WorkspaceModule("Updates","检查更新","版本信息与自动检查",
+                backend=>_updates.Page(WorkspaceTheme.Get(backend.Read().Theme),release=>{data(); _dataWindow.Install(release);})) {
+                SearchTargets=[new("check","检查更新",["自动更新","版本","update","release"],()=>{})]
+            });
+        }
         if (thumbnails is Services.ThumbnailManager manager)
         {
             _focusTracker = new(manager, Path.GetDirectoryName(preferences.FilePath));
@@ -75,13 +90,23 @@ public sealed class WorkspaceWindow : Window, IMainFormView, IAsyncSettingsView,
             AddMenu(menu, "星系安全分析 · 历史", _intel.History);
             AddMenu(menu, "星系雷达 · Radar", () => _intel.Radar());
             AddMenu(menu, "切换悬浮雷达 / 完整雷达", _intel.ToggleFloating);
-            modules.Add(new WorkspaceModule("Intel","星系雷达 · Radar","频道预警、星域安全分析与悬浮星图",
+            Shortcut("Channels","频道与预警","Intel channels / Alerts",_intel.Settings);
+            Shortcut("Risk","历史安全分析","Risk history",_intel.History);
+            Shortcut("Focus","活动窗口标识","Focus",_focusTracker.Settings);
+            modules.Add(new WorkspaceModule("Intel","星系雷达","频道预警、星域安全分析与悬浮星图",
                 _=>_intel.Workspace(_focusTracker.Settings,data)) {
-                SearchTargets=[new("intel-tools","星系雷达 · Radar",["情报","频道","预警","安全分析","活动窗口","数据管理","更新","悬浮","intel","alerts","backup"],()=>{})]
+                SearchTargets=[new("intel-tools","星系雷达 · Radar",["情报","悬浮","intel","radar"],()=>{})]
             });
         }
         _workspace=new WorkspaceView(Backend,modules.ToArray());
         Content=_workspace;
+        if(_updates!=null)
+        {
+            void RefreshStatus()=>_workspace.UpdateStatus(_updates.Status,_updates.Newer);
+            _updates.Changed+=RefreshStatus;
+            RefreshStatus();
+            if(Array.IndexOf(Environment.GetCommandLineArgs(),"--validate-workspace")<0 || Array.IndexOf(Environment.GetCommandLineArgs(),"--exercise-updates")>=0) _updates.Start();
+        }
         AddMenu(menu, "Hide / show previews", () => ToggleHideAllActiveClients?.Invoke());
         AddMenu(menu, "Minimize all clients", () => MinimizeAllClients?.Invoke());
         menu.Items.Add(new NativeMenuItemSeparator());
@@ -243,6 +268,7 @@ public sealed class WorkspaceWindow : Window, IMainFormView, IAsyncSettingsView,
         _disposed = true;
         _dataWindow?.Close();
         _focusTracker?.Dispose();
+        _updates?.Dispose();
         _intel?.Dispose();
         _tray?.Dispose();
         _windowsSession?.Dispose();
