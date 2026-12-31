@@ -45,7 +45,8 @@ public sealed class WorkspaceWindow : Window, IMainFormView, IAsyncSettingsView,
         IConfigurationStorage storage, IThumbnailConfiguration configuration, IProfileManager profiles,
         ApplicationPreferences preferences, IWorkspacePortraitProvider portraits, IWorkspacePreviewCapture previewCapture = null,
         EveOPreview.Services.Implementation.CharacterIdentityCache characters = null,
-        EveOPreview.Services.IThumbnailManager thumbnails = null, IWorkspaceCombatLogs combatLogs = null, IWorkspaceStaticData staticData = null)
+        EveOPreview.Services.IThumbnailManager thumbnails = null, IWorkspaceCombatLogs combatLogs = null, IWorkspaceStaticData staticData = null,
+        ISettingsSync settingsSync = null)
     {
         _lifetime = lifetime;
         _preferences = preferences;
@@ -54,6 +55,7 @@ public sealed class WorkspaceWindow : Window, IMainFormView, IAsyncSettingsView,
         Icon = LoadIcon();
         Backend = new WindowsWorkspaceBackend(this, this, mediator, storage, configuration, profiles, preferences, logger, portraits, previewCapture, characters, thumbnails, combatLogs, staticData);
         var modules=new List<WorkspaceModule>();
+        if (settingsSync != null) modules.Add(SyncPage.CreateModule(settingsSync));
         if(combatLogs!=null) modules.Add(CombatLogView.CreateModule());
         modules.Add(RegionsView.CreateModule());
         void Shortcut(string id,string label,string alias,Action action)

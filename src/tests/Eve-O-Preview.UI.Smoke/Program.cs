@@ -27,8 +27,8 @@ internal static partial class Program
             string output = Path.Combine(AppContext.BaseDirectory, "screenshots");
             if (args.Length != 0)
             {
-                if (args.Length is not (2 or 4) || args[0] != "--output" || args.Length == 4 && args[2] != "--catalog")
-                    throw new ArgumentException("Usage: Eve-O-Preview.UI.Smoke [--output <directory> [--catalog <simulation-catalog.json>]]");
+                if (args.Length is not (2 or 4) || args[0] != "--output" && !(args.Length == 2 && args[0] == "--sync-output") || args.Length == 4 && args[2] != "--catalog")
+                    throw new ArgumentException("Usage: Eve-O-Preview.UI.Smoke [--output <directory> [--catalog <simulation-catalog.json>] | --sync-output <directory>]");
                 output = Path.GetFullPath(args[1]);
             }
             Directory.CreateDirectory(output);
@@ -38,6 +38,7 @@ internal static partial class Program
                 .UseHeadless(new AvaloniaHeadlessPlatformOptions { UseHeadlessDrawing = false })
                 .SetupWithoutStarting();
 
+            if (args.FirstOrDefault() == "--sync-output") return CheckSync(output);
             var backend = new SmokeBackend();
             using var view = new WorkspaceView(backend);
             var window = new Window { Title = "EVE-O Preview UI smoke", Width = 1180, Height = 820, Content = view };

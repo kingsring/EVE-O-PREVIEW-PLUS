@@ -191,6 +191,7 @@ public sealed partial class WorkspaceView : UserControl, IDisposable
             _pageId = _theme.Legacy
                 ? _pageId switch { "Overview" => "General", "Previews" when _previewTab == "Advanced" => "AdvancedPreview", "Previews" => "Thumbnail", "Clients" => "ActiveClients", "Switching" => "CycleGroups", _ => _pageId }
                 : _pageId switch { "General" or "Thumbnail" or "Zoom" or "Overlay" or "AdvancedPreview" => "Previews", "ActiveClients" => "Clients", "CycleGroups" => "Switching", _ => _pageId };
+            if (_theme.Legacy && _pageId == "SettingsSync") _pageId = "General";
             BuildShell();
         }
         else
@@ -313,6 +314,7 @@ public sealed partial class WorkspaceView : UserControl, IDisposable
                     AddNav(nav, id, module.Title, icon);
             }
             AddNav(nav, "Clients", "Clients", "clients");
+            Module("SettingsSync","sync");
             AddNav(nav, "Previews", "Previews & layout", "preview");
             if (_modules.FirstOrDefault(module => module.Id == "Dps") is { } augments)
                 AddNav(nav, augments.Id, "Combat statistics", "chart");
@@ -529,6 +531,8 @@ public sealed partial class WorkspaceView : UserControl, IDisposable
         ReleaseTitlePreviews();
         _scroll.Content = _page;
         _scroll.VerticalScrollBarVisibility = ScrollBarVisibility.Auto;
+        _scroll.HorizontalScrollBarVisibility = _pageId == "SettingsSync" && _query.Length == 0
+            ? ScrollBarVisibility.Auto : ScrollBarVisibility.Disabled;
         _page.Children.Clear();
         _page.Margin = new Thickness(22, 18, 22, 22);
         _page.Spacing = 12;
@@ -541,7 +545,8 @@ public sealed partial class WorkspaceView : UserControl, IDisposable
         if (_query.Length > 0) RenderSearch();
         else if (_modules.FirstOrDefault(m => m.Id == _pageId) is { } registeredModule)
         {
-            Heading(registeredModule.Title, registeredModule.Description);
+            if (registeredModule.Id != "SettingsSync") Heading(registeredModule.Title, registeredModule.Description);
+            else _page.Margin = new Thickness(22, 18, 22, 12);
             _moduleContent = registeredModule.CreateView(_backend);
             _page.Children.Add(_moduleContent);
         }
@@ -621,6 +626,7 @@ public sealed partial class WorkspaceView : UserControl, IDisposable
         {
             "overview" => "M2 2h6v6H2z M12 2h6v6h-6z M2 12h6v6H2z M12 12h6v6h-6z",
             "clients" => "M2 3h13v10H2z M5 17h13V7 M5 8h7",
+            "sync" => "M2 6h16l-4-4 M18 6l-4 4 M18 14H2l4-4 M2 14l4 4",
             "preview" => "M2 3h16v13H2z M2 7h16 M6 10h4v3H6z",
             "cycle" => "M3 7a7 7 0 0112-3l2 2 M17 1v5h-5 M17 13a7 7 0 01-12 3l-2-2 M3 19v-5h5",
             "performance" => "M2 16h3l3-10 4 13 3-9h3 M2 3h16",

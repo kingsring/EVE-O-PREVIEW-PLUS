@@ -18,9 +18,9 @@
     <TargetZone>LocalIntranet</TargetZone>
     <AssemblyOriginatorKeyFile />
     <ApplicationManifest>app.manifest</ApplicationManifest>
-    <FileVersion>1.0.2.0</FileVersion>
-    <AssemblyVersion>1.0.2.0</AssemblyVersion>
-    <Version>1.0.2</Version>
+    <FileVersion>1.0.3.0</FileVersion>
+    <AssemblyVersion>1.0.3.0</AssemblyVersion>
+    <Version>1.0.3</Version>
     <AllowUnsafeBlocks>True</AllowUnsafeBlocks>
   </PropertyGroup>
   <PropertyGroup Condition=" '$(Configuration)|$(Platform)' == 'Debug|AnyCPU' ">
@@ -43,6 +43,7 @@
   </PropertyGroup>
   <ItemGroup>
     <InternalsVisibleTo Include="Eve-O-Preview.Tests" />
+    <AssemblyMetadata Include="SyncTestProfile" Value="$(SyncTestProfile)" Condition="'$(SyncTestProfile)' != ''" />
     <ProjectReference Include="..\Eve-O-Preview.Preview\Eve-O-Preview.Preview.csproj" />
     <ProjectReference Include="..\Eve-O-Preview.UI\Eve-O-Preview.UI.csproj" />
     <PackageReference Include="Avalonia.Desktop" Version="11.3.20" />

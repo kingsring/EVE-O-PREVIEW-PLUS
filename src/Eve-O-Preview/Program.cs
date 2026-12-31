@@ -175,7 +175,7 @@ namespace EveOPreview
                 using var bitmap = new Avalonia.Media.Imaging.RenderTargetBitmap(new PixelSize(1180, 800));
                 bitmap.Render(workspace);
                 var buttons=Avalonia.VisualTree.VisualExtensions.GetVisualDescendants(workspace).OfType<Avalonia.Controls.Button>().ToArray();
-                foreach(var id in new[]{"Intel","Channels","Risk","Focus","Data","Updates"})
+                foreach(var id in new[]{"SettingsSync","Intel","Channels","Risk","Focus","Data","Updates"})
                     if(!buttons.Any(b=>b.Name=="nav-"+id)) throw new InvalidOperationException("Missing navigation: "+id);
                 if(live)
                 {
@@ -343,6 +343,22 @@ namespace EveOPreview
             builder.RegisterType<ThumbnailConfiguration>().As<IThumbnailConfiguration>().SingleInstance();
             builder.RegisterType<GlobalEvents>().As<IGlobalEvents>().SingleInstance();
             builder.RegisterType<ApplicationPreferences>().AsSelf().SingleInstance();
+            builder.Register(c =>
+            {
+                var identities = c.Resolve<CharacterIdentityCache>();
+                var monitor = c.Resolve<IProcessMonitor>();
+                var scope = ConfigurationSync.SettingsSyncService.TestProfile;
+                var store = scope == null ? Path.Combine(Path.GetDirectoryName(identities.FilePath), "..", "ConfigurationSync")
+                    : Path.Combine(AppContext.BaseDirectory, "ConfigurationSync.Test");
+                var installations = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "CCP", "EVE");
+                if (Environment.GetCommandLineArgs().Contains("--validate-workspace"))
+                {
+                    installations = Path.Combine(Path.GetDirectoryName(identities.FilePath), "EmptyInstallations");
+                    store = Path.Combine(Path.GetDirectoryName(identities.FilePath), "EmptySyncStore");
+                }
+                return new ConfigurationSync.SettingsSyncService(
+                    installations, store, () => ConfigurationSync.ClientObservation.Read(identities, monitor), onlyProfile: scope);
+            }).As<UI.ISettingsSync>().SingleInstance();
             builder.RegisterType<CharacterPortraitCache>().AsSelf().As<IWorkspacePortraitProvider>().SingleInstance();
             builder.RegisterType<EveClientUserIdReader>().AsSelf().SingleInstance();
             builder.RegisterType<CharacterIdentityCache>().AsSelf().As<IWorkspaceCharacterProvider>().SingleInstance();
